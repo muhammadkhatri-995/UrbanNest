@@ -1,0 +1,20 @@
+﻿
+using Microsoft.EntityFrameworkCore;
+using UrbanNest.API.Features.Listing;
+namespace UrbanNest.API.Data
+{
+    public class AppDbContext : DbContext
+    {
+        public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+        {
+        }
+        public DbSet<Property> Properties => Set<Property>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            // Is assembly mein jitni bhi configuration classes hain, sab apply karo
+            modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        }
+
+    }
+}
