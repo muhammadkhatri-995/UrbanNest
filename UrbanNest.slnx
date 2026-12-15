@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UrbanNest.API/UrbanNest.API.csproj" />
+    <Project Path="src/UrbanNest.Blazor/UrbanNest.Blazor.csproj" />
+    <Project Path="src/UrbanNest.Tests/UrbanNest.Tests.csproj" />
+  </Folder>
+</Solution>
