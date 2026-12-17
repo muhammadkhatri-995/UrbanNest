@@ -1,6 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-namespace UrbanNest.API.Features.Listing
+namespace UrbanNest.API.Features.Listings
 {
     public class PropertyConfiguration : IEntityTypeConfiguration<Property>
     {

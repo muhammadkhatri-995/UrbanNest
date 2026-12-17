@@ -1,0 +1,77 @@
+﻿@if (TotalPages > 1)
+{
+    <nav class="pagination" aria-label="Pagination">
+        <button class="page-btn" disabled="@(Page <= 1)" aria-label="Previous page"
+                @onclick="() => GoToAsync(Page - 1)">
+            <i class="bi bi-chevron-left"></i>
+        </button>
+
+        @foreach (var item in GetPages())
+        {
+            if (item is null)
+            {
+                <span class="page-gap">&hellip;</span>
+            }
+            else
+            {
+                var number = item.Value;
+
+                <button class="page-btn @(number == Page ? "active" : string.Empty)"
+                        aria-current="@(number == Page ? "page" : null)"
+                        @onclick="() => GoToAsync(number)">
+                    @number
+                </button>
+            }
+        }
+
+        <button class="page-btn" disabled="@(Page >= TotalPages)" aria-label="Next page"
+                @onclick="() => GoToAsync(Page + 1)">
+            <i class="bi bi-chevron-right"></i>
+        </button>
+    </nav>
+}
+
+@code {
+    [Parameter, EditorRequired] public int Page { get; set; }
+
+    [Parameter, EditorRequired] public int TotalPages { get; set; }
+
+    [Parameter] public EventCallback<int> OnPageChanged { get; set; }
+
+    private async Task GoToAsync(int page)
+    {
+        if (page < 1 || page > TotalPages || page == Page)
+        {
+            return;
+        }
+
+        await OnPageChanged.InvokeAsync(page);
+    }
+
+    // Pehla page, aakhri page, aur current ke aas paas wale pages. Beech mein khali jagah "..." (null).
+    private IEnumerable<int?> GetPages()
+    {
+        var pages = new SortedSet<int> { 1, TotalPages };
+
+        for (var i = Page - 1; i <= Page + 1; i++)
+        {
+            if (i >= 1 && i <= TotalPages)
+            {
+                pages.Add(i);
+            }
+        }
+
+        var previous = 0;
+
+        foreach (var page in pages)
+        {
+            if (page - previous > 1)
+            {
+                yield return null;
+            }
+
+            yield return page;
+            previous = page;
+        }
+    }
+}

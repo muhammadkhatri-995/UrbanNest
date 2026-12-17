@@ -1,7 +1,10 @@
 ﻿@page "/"
+@inject NavigationManager Navigation
 
-<PageTitle>Home</PageTitle>
-
-<h1>Hello, world!</h1>
-
-Welcome to your new app.
+@code {
+    // Dashboard Module 2/3 ke baad banega. Abhi home seedha listings par bhejta hai.
+    protected override void OnInitialized()
+    {
+        Navigation.NavigateTo("listings", replace: true);
+    }
+}

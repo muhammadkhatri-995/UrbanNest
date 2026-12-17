@@ -1,0 +1,21 @@
+﻿<header class="topbar">
+    <button class="btn btn-ghost btn-icon topbar-menu" aria-label="Toggle navigation" @onclick="OnMenuClick">
+        <i class="bi bi-list" style="font-size:1.4rem"></i>
+    </button>
+
+    <div class="topbar-title">
+        <span class="topbar-eyebrow">Internal Portal</span>
+        <span class="topbar-heading">Real Estate Management</span>
+    </div>
+
+    <div class="topbar-right">
+        <span class="topbar-date">
+            <i class="bi bi-calendar3"></i>
+            @DateTime.Now.ToString("dddd, dd MMM yyyy")
+        </span>
+    </div>
+</header>
+
+@code {
+    [Parameter] public EventCallback OnMenuClick { get; set; }
+}

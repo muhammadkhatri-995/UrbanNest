@@ -1,0 +1,292 @@
+﻿@page "/listings"
+@using Microsoft.JSInterop
+@inject ListingApiClient Api
+@inject IJSRuntime JS
+@implements IDisposable
+
+<PageTitle>Property Listings | UrbanNest</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Property Listings</h1>
+        <p class="muted">Browse, search and filter every property in the portfolio.</p>
+    </div>
+</div>
+
+<section class="card filters">
+    <div class="field filters-search">
+        <label class="label" for="search">Search</label>
+        <div class="control">
+            <i class="bi bi-search"></i>
+            <input id="search" class="input" type="search"
+                   placeholder="Search by title, address or city"
+                   value="@_searchText" @oninput="OnSearchInput" />
+        </div>
+    </div>
+
+    <div class="field">
+        <label class="label" for="city">City</label>
+        <div class="control">
+            <i class="bi bi-geo-alt"></i>
+            <select id="city" class="select" @bind="_selectedCity" @bind:after="ApplyFiltersAsync">
+                <option value="">All cities</option>
+                @foreach (var city in _cities)
+                {
+                    <option value="@city">@city</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    <div class="field">
+        <label class="label" for="type">Property type</label>
+        <div class="control">
+            <i class="bi bi-building"></i>
+            <select id="type" class="select" @bind="_selectedType" @bind:after="ApplyFiltersAsync">
+                <option value="">All types</option>
+                @foreach (var type in Enum.GetValues<PropertyType>())
+                {
+                    <option value="@type">@type</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    @if (HasActiveFilters)
+    {
+        <button class="btn btn-ghost" @onclick="ClearFiltersAsync">
+            <i class="bi bi-x-circle"></i> Clear
+        </button>
+    }
+</section>
+
+@if (_loading)
+{
+    <div class="property-grid">
+        @for (var i = 0; i < _filter.PageSize; i++)
+        {
+            <PropertyCardSkeleton />
+        }
+    </div>
+}
+else if (_error is not null)
+{
+    <div class="state state-error">
+        <i class="bi bi-wifi-off"></i>
+        <h3>Something went wrong</h3>
+        <p class="muted">@_error</p>
+        <button class="btn btn-primary" @onclick="RetryAsync">
+            <i class="bi bi-arrow-clockwise"></i> Try again
+        </button>
+    </div>
+}
+else if (_result is null || _result.Items.Count == 0)
+{
+    <div class="state">
+        <i class="bi bi-inbox"></i>
+        @if (HasActiveFilters)
+        {
+            <h3>No properties match your filters</h3>
+            <p class="muted">Try a different search term, city or property type.</p>
+            <button class="btn btn-outline" @onclick="ClearFiltersAsync">
+                <i class="bi bi-x-circle"></i> Clear filters
+            </button>
+        }
+        else
+        {
+            <h3>No properties yet</h3>
+            <p class="muted">Properties will appear here as soon as they are added.</p>
+        }
+    </div>
+}
+else
+{
+    <p class="results-summary muted">
+        Showing <strong>@FirstItem&ndash;@LastItem</strong> of <strong>@_result.TotalCount</strong> properties
+    </p>
+
+    <div class="property-grid">
+        @foreach (var property in _result.Items)
+        {
+            <PropertyCard Property="property" />
+        }
+    </div>
+
+    <Pagination Page="_result.Page"
+                TotalPages="_result.TotalPages"
+                OnPageChanged="GoToPageAsync" />
+}
+
+@code {
+    private const string ConnectionError =
+        "The server could not be reached or returned an error. " +
+        "Make sure the API is running and try again.";
+
+    private const string TimeoutError = "The request took too long. Please try again.";
+
+    private readonly ListingFilter _filter = new();
+
+    private PagedResult<PropertyDto>? _result;
+    private IReadOnlyList<string> _cities = Array.Empty<string>();
+
+    // Filter controls ki current values
+    private string _searchText = string.Empty;
+    private string _selectedCity = string.Empty;
+    private string _selectedType = string.Empty;
+
+    private bool _loading = true;
+    private string? _error;
+
+    // Sirf sabse nayi request ka jawab dikhane ke liye
+    private int _requestId;
+
+    // Search ke debounce ke liye
+    private CancellationTokenSource? _searchCts;
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(_searchText) ||
+        !string.IsNullOrEmpty(_selectedCity) ||
+        !string.IsNullOrEmpty(_selectedType);
+
+    private int FirstItem => _result is null ? 0 : ((_result.Page - 1) * _result.PageSize) + 1;
+
+    private int LastItem => _result is null ? 0 : FirstItem + _result.Items.Count - 1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await InitializeAsync();
+    }
+
+    // Cities pehle, phir pehla page
+    private async Task InitializeAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            _cities = await Api.GetCitiesAsync();
+        }
+        catch (HttpRequestException)
+        {
+            _error = ConnectionError;
+            _loading = false;
+            return;
+        }
+        catch (TaskCanceledException)
+        {
+            _error = TimeoutError;
+            _loading = false;
+            return;
+        }
+
+        await LoadListingsAsync();
+    }
+
+    private async Task RetryAsync()
+    {
+        await InitializeAsync();
+    }
+
+    private async Task LoadListingsAsync()
+    {
+        var requestId = ++_requestId;
+
+        _loading = true;
+        _error = null;
+        StateHasChanged();
+
+        try
+        {
+            var result = await Api.GetListingsAsync(_filter);
+
+            // Agar is dauran nayi request chal padi, to ye purana jawab ignore karo
+            if (requestId != _requestId)
+            {
+                return;
+            }
+
+            _result = result;
+        }
+        catch (HttpRequestException)
+        {
+            if (requestId == _requestId)
+            {
+                _error = ConnectionError;
+            }
+        }
+        catch (TaskCanceledException)
+        {
+            if (requestId == _requestId)
+            {
+                _error = TimeoutError;
+            }
+        }
+        finally
+        {
+            if (requestId == _requestId)
+            {
+                _loading = false;
+            }
+        }
+    }
+
+    // Controls ki values ko filter mein badal kar page 1 se dobara load karo
+    private async Task ApplyFiltersAsync()
+    {
+        _filter.City = string.IsNullOrWhiteSpace(_selectedCity) ? null : _selectedCity;
+        _filter.PropertyType = Enum.TryParse<PropertyType>(_selectedType, out var type) ? type : null;
+        _filter.Search = string.IsNullOrWhiteSpace(_searchText) ? null : _searchText.Trim();
+        _filter.Page = 1;
+
+        await LoadListingsAsync();
+    }
+
+    // Har akshar par nahi, typing rukne ke 400ms baad API call
+    private async Task OnSearchInput(ChangeEventArgs e)
+    {
+        _searchText = e.Value?.ToString() ?? string.Empty;
+
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        _searchCts = new CancellationTokenSource();
+        var token = _searchCts.Token;
+
+        try
+        {
+            await Task.Delay(400, token);
+        }
+        catch (TaskCanceledException)
+        {
+            // User ne dobara type kar diya, purana intezar khatam
+            return;
+        }
+
+        await ApplyFiltersAsync();
+    }
+
+    private async Task ClearFiltersAsync()
+    {
+        _searchCts?.Cancel();
+
+        _searchText = string.Empty;
+        _selectedCity = string.Empty;
+        _selectedType = string.Empty;
+
+        await ApplyFiltersAsync();
+    }
+
+    private async Task GoToPageAsync(int page)
+    {
+        _filter.Page = page;
+
+        await LoadListingsAsync();
+        await JS.InvokeVoidAsync("window.scrollTo", new { top = 0, behavior = "smooth" });
+    }
+
+    public void Dispose()
+    {
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+    }
+}

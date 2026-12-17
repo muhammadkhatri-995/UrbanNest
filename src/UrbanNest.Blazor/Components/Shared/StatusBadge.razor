@@ -1,0 +1,16 @@
+﻿<span class="badge @CssClass">@Status</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public ListingStatus Status { get; set; }
+
+    // Har status ka apna rang
+    private string CssClass => Status switch
+    {
+        ListingStatus.Available => "badge-success",
+        ListingStatus.Pending => "badge-warning",
+        ListingStatus.Sold => "badge-danger",
+        ListingStatus.Rented => "badge-info",
+        _ => "badge-info"
+    };
+}

@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json.Serialization;
 using UrbanNest.API.Data;
+using UrbanNest.API.Features.Listings;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,14 +15,21 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 
-// 3. Controllers aur Swagger
-builder.Services.AddControllers();
+// 3. Listings service register karo (interface -> asli class)
+builder.Services.AddScoped<IListingService, ListingService>();
+
+// 4. Controllers (enums JSON mein text ki shakal mein) aur Swagger
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-// 4. Development mein: Swagger on karo aur seed data daalo
+// 5. Development mein: Swagger on karo aur seed data daalo
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

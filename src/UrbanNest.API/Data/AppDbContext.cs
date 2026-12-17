@@ -1,6 +1,6 @@
 ﻿
 using Microsoft.EntityFrameworkCore;
-using UrbanNest.API.Features.Listing;
+using UrbanNest.API.Features.Listings;
 namespace UrbanNest.API.Data
 {
     public class AppDbContext : DbContext

@@ -1,4 +1,4 @@
-﻿namespace UrbanNest.API.Features.Listing
+﻿namespace UrbanNest.API.Features.Listings
 {
     public enum ListingStatus
     {

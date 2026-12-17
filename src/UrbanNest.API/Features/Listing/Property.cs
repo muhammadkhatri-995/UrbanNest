@@ -1,4 +1,4 @@
-﻿namespace UrbanNest.API.Features.Listing
+﻿namespace UrbanNest.API.Features.Listings
 {
     public class Property
     {
@@ -19,7 +19,7 @@
         public PropertyType PropertyType { get; set; }
         public ListingStatus Status { get; set; }
 
-        public string ImageUrl { get; set; } = string.Empty;
+        public string? ImageUrl  { get; set; } = string.Empty;
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

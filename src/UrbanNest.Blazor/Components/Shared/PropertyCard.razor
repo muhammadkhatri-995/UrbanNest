@@ -1,0 +1,58 @@
+﻿<article class="card property-card">
+    <div class="property-media">
+        @if (!string.IsNullOrWhiteSpace(Property.ImageUrl))
+        {
+            <img src="@Property.ImageUrl" alt="@Property.Title" loading="lazy" />
+        }
+        else
+        {
+            <div class="property-media-fallback">
+                <i class="bi bi-house-door"></i>
+            </div>
+        }
+
+        <div class="property-status">
+            <StatusBadge Status="Property.Status" />
+        </div>
+
+        <span class="property-type">@Property.PropertyType</span>
+    </div>
+
+    <div class="property-body">
+        <h3 class="property-title">@Property.Title</h3>
+
+        <p class="property-location">
+            <i class="bi bi-geo-alt"></i>
+            @Property.Address, @Property.City
+        </p>
+
+        <p class="property-price">@ListingFormatter.Price(Property)</p>
+
+        <div class="property-features">
+            @if (Property.Bedrooms > 0)
+            {
+                <span><i class="bi bi-door-open"></i> @Property.Bedrooms Beds</span>
+            }
+
+            @if (Property.Bathrooms > 0)
+            {
+                <span><i class="bi bi-droplet-half"></i> @Property.Bathrooms Baths</span>
+            }
+
+            <span><i class="bi bi-rulers"></i> @Property.AreaSqFt.ToString("N0") sq ft</span>
+        </div>
+
+        <div class="property-footer">
+            <span class="text-sm muted">Listed @ListingFormatter.TimeAgo(Property.CreatedAt)</span>
+
+            <a class="btn btn-outline btn-sm" href="listings/@Property.Id">
+                View Details <i class="bi bi-arrow-right"></i>
+            </a>
+        </div>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired]
+    public PropertyDto Property { get; set; } = default!;
+}
