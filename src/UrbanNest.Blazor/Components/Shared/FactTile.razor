@@ -1,0 +1,16 @@
+﻿<div class="fact-tile">
+    <span class="fact-icon"><i class="bi @Icon"></i></span>
+    <div>
+        <span class="fact-label">@Label</span>
+        <span class="fact-value">@Value</span>
+    </div>
+</div>
+
+@code {
+    // Bootstrap Icons ka class naam, jaise "bi-rulers" ka "bi-rulers"
+    [Parameter, EditorRequired] public string Icon { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public string Value { get; set; } = string.Empty;
+}

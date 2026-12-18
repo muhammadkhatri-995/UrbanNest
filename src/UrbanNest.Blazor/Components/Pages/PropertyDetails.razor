@@ -1,0 +1,231 @@
+﻿@page "/listings/{Id:int}"
+@using System.Globalization
+@inject ListingApiClient Api
+
+<PageTitle>@(_property?.Title ?? "Property") | UrbanNest</PageTitle>
+
+<nav class="breadcrumb" aria-label="Breadcrumb">
+    <a class="back-link" href="listings">
+        <i class="bi bi-arrow-left"></i> Back to listings
+    </a>
+</nav>
+
+@if (_loading)
+{
+    <div class="skeleton" style="height:34px;width:55%;margin-bottom:1.5rem"></div>
+
+    <div class="details-layout">
+        <div class="details-main">
+            <div class="skeleton details-hero"></div>
+            <div class="skeleton" style="height:170px"></div>
+        </div>
+        <div class="details-side">
+            <div class="skeleton" style="height:260px"></div>
+            <div class="skeleton" style="height:180px"></div>
+        </div>
+    </div>
+}
+else if (_error is not null)
+{
+    <div class="state state-error">
+        <i class="bi bi-wifi-off"></i>
+        <h3>Something went wrong</h3>
+        <p class="muted">@_error</p>
+        <button class="btn btn-primary" @onclick="LoadAsync">
+            <i class="bi bi-arrow-clockwise"></i> Try again
+        </button>
+    </div>
+}
+else if (_property is null)
+{
+    <div class="state">
+        <i class="bi bi-house-slash"></i>
+        <h3>Property not found</h3>
+        <p class="muted">No property exists with id @Id. It may have been removed.</p>
+        <a class="btn btn-primary" href="listings">
+            <i class="bi bi-arrow-left"></i> Back to listings
+        </a>
+    </div>
+}
+else
+{
+    <div class="details-header">
+        <div>
+            <div class="details-badges">
+                <StatusBadge Status="_property.Status" />
+                <span class="chip">@_property.PropertyType</span>
+            </div>
+
+            <h1>@_property.Title</h1>
+
+            <p class="property-location" style="margin-top:.5rem">
+                <i class="bi bi-geo-alt"></i>
+                @_property.Address, @_property.City
+            </p>
+        </div>
+
+        <div class="details-price-box">
+            <span class="label">@(_property.Status == ListingStatus.Rented ? "Monthly rent" : "Price")</span>
+            <p class="details-price">@ListingFormatter.Price(_property)</p>
+        </div>
+    </div>
+
+    <div class="details-layout">
+        <div class="details-main">
+            <div class="details-hero">
+                @if (!string.IsNullOrWhiteSpace(_property.ImageUrl))
+                {
+                    <img src="@_property.ImageUrl" alt="@_property.Title" />
+                }
+                else
+                {
+                    <div class="property-media-fallback">
+                        <i class="bi bi-house-door"></i>
+                    </div>
+                }
+            </div>
+
+            <section class="card">
+                <div class="card-body">
+                    <h2 class="section-title">About this property</h2>
+                    <p class="details-description">@_property.Description</p>
+                </div>
+            </section>
+        </div>
+
+        <aside class="details-side">
+            <section class="card">
+                <div class="card-body">
+                    <h2 class="section-title">Key details</h2>
+
+                    <div class="fact-grid">
+                        @if (_property.Bedrooms > 0)
+                        {
+                            <FactTile Icon="bi-door-open" Label="Bedrooms" Value="@_property.Bedrooms.ToString()" />
+                        }
+
+                        @if (_property.Bathrooms > 0)
+                        {
+                            <FactTile Icon="bi-droplet-half" Label="Bathrooms" Value="@_property.Bathrooms.ToString()" />
+                        }
+
+                        <FactTile Icon="bi-rulers" Label="Area" Value="@($"{_property.AreaSqFt.ToString("N0", CultureInfo.InvariantCulture)} sq ft")" />
+                        <FactTile Icon="bi-building" Label="Type" Value="@_property.PropertyType.ToString()" />
+                        <FactTile Icon="bi-geo-alt" Label="City" Value="@_property.City" />
+                        <FactTile Icon="bi-tag" Label="Status" Value="@_property.Status.ToString()" />
+                    </div>
+                </div>
+            </section>
+
+            <section class="card">
+                <div class="card-body">
+                    <h2 class="section-title">Listing information</h2>
+
+                    <ul class="info-list">
+                        <li>
+                            <span>Property ID</span>
+                            <span>#@_property.Id</span>
+                        </li>
+                        <li>
+                            <span>Listed on</span>
+                            <span>@_property.CreatedAt.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</span>
+                        </li>
+                        <li>
+                            <span>Listed</span>
+                            <span>@ListingFormatter.TimeAgo(_property.CreatedAt)</span>
+                        </li>
+
+                        @if (PricePerSqFt is not null)
+                        {
+                            <li>
+                                <span>Price per sq ft</span>
+                                <span>@PricePerSqFt</span>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </section>
+        </aside>
+    </div>
+}
+
+@code {
+    private const string ConnectionError =
+        "The server could not be reached or returned an error. " +
+        "Make sure the API is running and try again.";
+
+    private const string TimeoutError = "The request took too long. Please try again.";
+
+    [Parameter]
+    public int Id { get; set; }
+
+    private PropertyDto? _property;
+    private bool _loading = true;
+    private string? _error;
+
+    // Same Id par dobara API call na ho
+    private int _loadedId;
+
+    // Sirf sabse nayi request ka jawab dikhane ke liye
+    private int _requestId;
+
+    // Price / Area. Rented par nahi, kyunke wahan price monthly rent hai.
+    private string? PricePerSqFt =>
+        _property is { Status: not ListingStatus.Rented, AreaSqFt: > 0 } property
+            ? $"PKR {(property.Price / property.AreaSqFt).ToString("N0", CultureInfo.InvariantCulture)} / sq ft"
+            : null;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedId == Id)
+        {
+            return;
+        }
+
+        _loadedId = Id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var requestId = ++_requestId;
+
+        _loading = true;
+        _error = null;
+        _property = null;
+        StateHasChanged();
+
+        try
+        {
+            var property = await Api.GetListingAsync(Id);
+
+            if (requestId != _requestId)
+            {
+                return;
+            }
+
+            _property = property;
+        }
+        catch (HttpRequestException)
+        {
+            if (requestId == _requestId)
+            {
+                _error = ConnectionError;
+            }
+        }
+        catch (TaskCanceledException)
+        {
+            if (requestId == _requestId)
+            {
+                _error = TimeoutError;
+            }
+        }
+        finally
+        {
+            if (requestId == _requestId)
+            {
+                _loading = false;
+            }
+        }
+    }
+}
