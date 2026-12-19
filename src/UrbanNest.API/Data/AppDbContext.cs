@@ -1,5 +1,6 @@
 ﻿
 using Microsoft.EntityFrameworkCore;
+using UrbanNest.API.Features.Enquiries;
 using UrbanNest.API.Features.Listings;
 namespace UrbanNest.API.Data
 {
@@ -9,6 +10,7 @@ namespace UrbanNest.API.Data
         {
         }
         public DbSet<Property> Properties => Set<Property>();
+        public DbSet<Enquiry> Enquiries => Set<Enquiry>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
