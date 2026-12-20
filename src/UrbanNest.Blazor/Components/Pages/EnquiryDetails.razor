@@ -1,0 +1,302 @@
+@page "/enquiries/{Id:int}"
+@using System.Globalization
+@inject EnquiryApiClient Api
+
+<PageTitle>@(_enquiry is not null ? $"Enquiry #{_enquiry.Id} - {_enquiry.BuyerName}" : "Enquiry") | UrbanNest</PageTitle>
+
+<nav class="breadcrumb" aria-label="Breadcrumb">
+    <a class="back-link" href="enquiries">
+        <i class="bi bi-arrow-left"></i> Back to enquiries
+    </a>
+</nav>
+
+@if (_loading)
+{
+    <div class="skeleton" style="height:34px;width:45%;margin-bottom:1.5rem"></div>
+
+    <div class="details-layout">
+        <div class="details-main">
+            <div class="skeleton" style="height:220px"></div>
+            <div class="skeleton" style="height:140px"></div>
+        </div>
+        <div class="details-side">
+            <div class="skeleton" style="height:260px"></div>
+            <div class="skeleton" style="height:180px"></div>
+        </div>
+    </div>
+}
+else if (_error is not null)
+{
+    <div class="state state-error">
+        <i class="bi bi-wifi-off"></i>
+        <h3>Something went wrong</h3>
+        <p class="muted">@_error</p>
+        <button class="btn btn-primary" @onclick="LoadAsync">
+            <i class="bi bi-arrow-clockwise"></i> Try again
+        </button>
+    </div>
+}
+else if (_enquiry is null)
+{
+    <div class="state">
+        <i class="bi bi-chat-square-dots"></i>
+        <h3>Enquiry not found</h3>
+        <p class="muted">No enquiry exists with id @Id. It may have been removed.</p>
+        <a class="btn btn-primary" href="enquiries">
+            <i class="bi bi-arrow-left"></i> Back to enquiries
+        </a>
+    </div>
+}
+else
+{
+    <div class="details-header">
+        <div>
+            <div class="details-badges">
+                <EnquiryStatusBadge Status="_enquiry.Status" />
+                <span class="chip">Enquiry #@_enquiry.Id</span>
+            </div>
+
+            <h1>@_enquiry.BuyerName</h1>
+
+            <p class="property-location" style="margin-top:.5rem">
+                <i class="bi bi-envelope"></i>
+                @_enquiry.BuyerEmail &middot; @_enquiry.BuyerPhone
+            </p>
+        </div>
+
+        <div class="enquiry-status-box">
+            <label class="label" for="status-update">Update status</label>
+            <div class="enquiry-status-actions">
+                <select id="status-update" class="select" @bind="_selectedStatus" disabled="@_updatingStatus">
+                    @foreach (var status in Enum.GetValues<EnquiryStatus>())
+                    {
+                        <option value="@status">@EnquiryFormatter.StatusLabel(status)</option>
+                    }
+                </select>
+
+                <button class="btn btn-primary"
+                        disabled="@(_updatingStatus || _selectedStatus == _enquiry.Status)"
+                        @onclick="UpdateStatusAsync">
+                    @if (_updatingStatus)
+                    {
+                        <span>Saving...</span>
+                    }
+                    else
+                    {
+                        <i class="bi bi-check2-circle"></i>
+                        <span>Save</span>
+                    }
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @if (_statusFeedback is not null)
+    {
+        <div class="alert @(_statusFeedbackError ? "alert-error" : "alert-success")" style="margin-bottom:1.25rem">
+            <i class="bi @(_statusFeedbackError ? "bi-exclamation-circle" : "bi-check-circle")"></i>
+            <span>@_statusFeedback</span>
+        </div>
+    }
+
+    <div class="details-layout">
+        <div class="details-main">
+            <section class="card">
+                <div class="card-body">
+                    <h2 class="section-title">Buyer message</h2>
+                    <p class="details-description">@_enquiry.Message</p>
+                </div>
+            </section>
+
+            <section class="card">
+                <div class="card-body">
+                    <h2 class="section-title">Interested property</h2>
+
+                    <div class="enquiry-property-detail">
+                        <div>
+                            <h3>@_enquiry.PropertyTitle</h3>
+                            <p class="property-location" style="margin-top:.35rem">
+                                <i class="bi bi-geo-alt"></i>
+                                @_enquiry.PropertyCity
+                            </p>
+                        </div>
+
+                        <a class="btn btn-outline btn-sm" href="listings/@_enquiry.PropertyId">
+                            View Property <i class="bi bi-arrow-right"></i>
+                        </a>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <aside class="details-side">
+            <section class="card">
+                <div class="card-body">
+                    <h2 class="section-title">Key details</h2>
+
+                    <div class="fact-grid">
+                        <FactTile Icon="bi-person" Label="Buyer" Value="@_enquiry.BuyerName" />
+                        <FactTile Icon="bi-flag" Label="Status" Value="@EnquiryFormatter.StatusLabel(_enquiry.Status)" />
+                        <FactTile Icon="bi-telephone" Label="Phone" Value="@_enquiry.BuyerPhone" />
+                        <FactTile Icon="bi-geo-alt" Label="City" Value="@_enquiry.PropertyCity" />
+                    </div>
+                </div>
+            </section>
+
+            <section class="card">
+                <div class="card-body">
+                    <h2 class="section-title">Enquiry information</h2>
+
+                    <ul class="info-list">
+                        <li>
+                            <span>Enquiry ID</span>
+                            <span>#@_enquiry.Id</span>
+                        </li>
+                        <li>
+                            <span>Property ID</span>
+                            <span>#@_enquiry.PropertyId</span>
+                        </li>
+                        <li>
+                            <span>Email</span>
+                            <span>@_enquiry.BuyerEmail</span>
+                        </li>
+                        <li>
+                            <span>Submitted on</span>
+                            <span>@_enquiry.CreatedAt.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</span>
+                        </li>
+                        <li>
+                            <span>Submitted</span>
+                            <span>@ListingFormatter.TimeAgo(_enquiry.CreatedAt)</span>
+                        </li>
+                    </ul>
+                </div>
+            </section>
+        </aside>
+    </div>
+}
+
+@code {
+    private const string ConnectionError =
+        "The server could not be reached or returned an error. " +
+        "Make sure the API is running and try again.";
+
+    private const string TimeoutError = "The request took too long. Please try again.";
+
+    [Parameter]
+    public int Id { get; set; }
+
+    private EnquiryDto? _enquiry;
+    private EnquiryStatus _selectedStatus;
+    private bool _loading = true;
+    private bool _updatingStatus;
+    private string? _error;
+    private string? _statusFeedback;
+    private bool _statusFeedbackError;
+
+    // Same Id par dobara API call na ho
+    private int _loadedId;
+
+    // Sirf sabse nayi request ka jawab dikhane ke liye
+    private int _requestId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedId == Id)
+        {
+            return;
+        }
+
+        _loadedId = Id;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var requestId = ++_requestId;
+
+        _loading = true;
+        _error = null;
+        _enquiry = null;
+        _statusFeedback = null;
+        StateHasChanged();
+
+        try
+        {
+            var enquiry = await Api.GetEnquiryAsync(Id);
+
+            if (requestId != _requestId)
+            {
+                return;
+            }
+
+            _enquiry = enquiry;
+            if (_enquiry is not null)
+            {
+                _selectedStatus = _enquiry.Status;
+            }
+        }
+        catch (HttpRequestException)
+        {
+            if (requestId == _requestId)
+            {
+                _error = ConnectionError;
+            }
+        }
+        catch (TaskCanceledException)
+        {
+            if (requestId == _requestId)
+            {
+                _error = TimeoutError;
+            }
+        }
+        finally
+        {
+            if (requestId == _requestId)
+            {
+                _loading = false;
+            }
+        }
+    }
+
+    private async Task UpdateStatusAsync()
+    {
+        if (_enquiry is null || _updatingStatus)
+        {
+            return;
+        }
+
+        _updatingStatus = true;
+        _statusFeedback = null;
+        _statusFeedbackError = false;
+
+        try
+        {
+            var updated = await Api.UpdateStatusAsync(_enquiry.Id, _selectedStatus);
+
+            if (updated is null)
+            {
+                _statusFeedback = "This enquiry could not be found.";
+                _statusFeedbackError = true;
+                return;
+            }
+
+            _enquiry = updated;
+            _selectedStatus = updated.Status;
+            _statusFeedback = $"Status updated to {EnquiryFormatter.StatusLabel(updated.Status)}.";
+        }
+        catch (HttpRequestException)
+        {
+            _statusFeedback = ConnectionError;
+            _statusFeedbackError = true;
+        }
+        catch (TaskCanceledException)
+        {
+            _statusFeedback = TimeoutError;
+            _statusFeedbackError = true;
+        }
+        finally
+        {
+            _updatingStatus = false;
+        }
+    }
+}

@@ -1,0 +1,15 @@
+<span class="badge @CssClass">@EnquiryFormatter.StatusLabel(Status)</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public EnquiryStatus Status { get; set; }
+
+    // Har enquiry status ka apna rang
+    private string CssClass => Status switch
+    {
+        EnquiryStatus.pending => "badge-warning",
+        EnquiryStatus.contracted => "badge-info",
+        EnquiryStatus.closed => "badge-success",
+        _ => "badge-info"
+    };
+}

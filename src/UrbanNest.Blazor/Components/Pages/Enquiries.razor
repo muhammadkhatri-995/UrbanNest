@@ -1,0 +1,302 @@
+@page "/enquiries"
+@using Microsoft.JSInterop
+@inject EnquiryApiClient EnquiryApi
+@inject ListingApiClient ListingApi
+@inject IJSRuntime JS
+@implements IDisposable
+
+<PageTitle>Enquiries | UrbanNest</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Enquiries</h1>
+        <p class="muted">Track, filter and manage buyer enquiries across every property.</p>
+    </div>
+</div>
+
+<section class="card filters">
+    <div class="field filters-search">
+        <label class="label" for="enquiry-search">Search</label>
+        <div class="control">
+            <i class="bi bi-search"></i>
+            <input id="enquiry-search" class="input" type="search"
+                   placeholder="Search by buyer, email, phone or property"
+                   value="@_searchText" @oninput="OnSearchInput" />
+        </div>
+    </div>
+
+    <div class="field">
+        <label class="label" for="enquiry-status">Status</label>
+        <div class="control">
+            <i class="bi bi-flag"></i>
+            <select id="enquiry-status" class="select" @bind="_selectedStatus" @bind:after="ApplyFiltersAsync">
+                <option value="">All statuses</option>
+                @foreach (var status in Enum.GetValues<EnquiryStatus>())
+                {
+                    <option value="@status">@EnquiryFormatter.StatusLabel(status)</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    <div class="field">
+        <label class="label" for="enquiry-property">Property</label>
+        <div class="control">
+            <i class="bi bi-house-door"></i>
+            <select id="enquiry-property" class="select" @bind="_selectedPropertyId" @bind:after="ApplyFiltersAsync">
+                <option value="">All properties</option>
+                @foreach (var property in _properties)
+                {
+                    <option value="@property.Id">@property.Title (@property.City)</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    @if (HasActiveFilters)
+    {
+        <button class="btn btn-ghost" @onclick="ClearFiltersAsync">
+            <i class="bi bi-x-circle"></i> Clear
+        </button>
+    }
+</section>
+
+@if (_loading)
+{
+    <div class="enquiry-grid">
+        @for (var i = 0; i < _filter.PageSize; i++)
+        {
+            <EnquiryCardSkeleton />
+        }
+    </div>
+}
+else if (_error is not null)
+{
+    <div class="state state-error">
+        <i class="bi bi-wifi-off"></i>
+        <h3>Something went wrong</h3>
+        <p class="muted">@_error</p>
+        <button class="btn btn-primary" @onclick="RetryAsync">
+            <i class="bi bi-arrow-clockwise"></i> Try again
+        </button>
+    </div>
+}
+else if (_result is null || _result.Items.Count == 0)
+{
+    <div class="state">
+        <i class="bi bi-chat-square-text"></i>
+        @if (HasActiveFilters)
+        {
+            <h3>No enquiries match your filters</h3>
+            <p class="muted">Try a different search term, status or property.</p>
+            <button class="btn btn-outline" @onclick="ClearFiltersAsync">
+                <i class="bi bi-x-circle"></i> Clear filters
+            </button>
+        }
+        else
+        {
+            <h3>No enquiries yet</h3>
+            <p class="muted">Buyer enquiries will appear here as soon as they are submitted.</p>
+        }
+    </div>
+}
+else
+{
+    <p class="results-summary muted">
+        Showing <strong>@FirstItem&ndash;@LastItem</strong> of <strong>@_result.TotalCount</strong> enquiries
+    </p>
+
+    <div class="enquiry-grid">
+        @foreach (var enquiry in _result.Items)
+        {
+            <EnquiryCard Enquiry="enquiry" />
+        }
+    </div>
+
+    <Pagination Page="_result.Page"
+                TotalPages="_result.TotalPages"
+                OnPageChanged="GoToPageAsync" />
+}
+
+@code {
+    private const string ConnectionError =
+        "The server could not be reached or returned an error. " +
+        "Make sure the API is running and try again.";
+
+    private const string TimeoutError = "The request took too long. Please try again.";
+
+    [SupplyParameterFromQuery(Name = "propertyId")]
+    public int? InitialPropertyId { get; set; }
+
+    private readonly EnquiryFilter _filter = new();
+
+    private PagedResult<EnquiryDto>? _result;
+    private IReadOnlyList<PropertyDto> _properties = Array.Empty<PropertyDto>();
+
+    // Filter controls ki current values
+    private string _searchText = string.Empty;
+    private string _selectedStatus = string.Empty;
+    private string _selectedPropertyId = string.Empty;
+
+    private bool _loading = true;
+    private string? _error;
+
+    // Sirf sabse nayi request ka jawab dikhane ke liye
+    private int _requestId;
+
+    // Search ke debounce ke liye
+    private CancellationTokenSource? _searchCts;
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(_searchText) ||
+        !string.IsNullOrEmpty(_selectedStatus) ||
+        !string.IsNullOrEmpty(_selectedPropertyId);
+
+    private int FirstItem => _result is null ? 0 : ((_result.Page - 1) * _result.PageSize) + 1;
+
+    private int LastItem => _result is null ? 0 : FirstItem + _result.Items.Count - 1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (InitialPropertyId is > 0)
+        {
+            _selectedPropertyId = InitialPropertyId.Value.ToString();
+            _filter.PropertyId = InitialPropertyId.Value;
+        }
+
+        await InitializeAsync();
+    }
+
+    // Properties dropdown pehle, phir pehla page
+    private async Task InitializeAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            var listings = await ListingApi.GetListingsAsync(new ListingFilter { Page = 1, PageSize = 50 });
+            _properties = listings.Items;
+        }
+        catch (HttpRequestException)
+        {
+            _error = ConnectionError;
+            _loading = false;
+            return;
+        }
+        catch (TaskCanceledException)
+        {
+            _error = TimeoutError;
+            _loading = false;
+            return;
+        }
+
+        await LoadEnquiriesAsync();
+    }
+
+    private async Task RetryAsync()
+    {
+        await InitializeAsync();
+    }
+
+    private async Task LoadEnquiriesAsync()
+    {
+        var requestId = ++_requestId;
+
+        _loading = true;
+        _error = null;
+        StateHasChanged();
+
+        try
+        {
+            var result = await EnquiryApi.GetEnquiriesAsync(_filter);
+
+            // Agar is dauran nayi request chal padi, to ye purana jawab ignore karo
+            if (requestId != _requestId)
+            {
+                return;
+            }
+
+            _result = result;
+        }
+        catch (HttpRequestException)
+        {
+            if (requestId == _requestId)
+            {
+                _error = ConnectionError;
+            }
+        }
+        catch (TaskCanceledException)
+        {
+            if (requestId == _requestId)
+            {
+                _error = TimeoutError;
+            }
+        }
+        finally
+        {
+            if (requestId == _requestId)
+            {
+                _loading = false;
+            }
+        }
+    }
+
+    // Controls ki values ko filter mein badal kar page 1 se dobara load karo
+    private async Task ApplyFiltersAsync()
+    {
+        _filter.Status = Enum.TryParse<EnquiryStatus>(_selectedStatus, out var status) ? status : null;
+        _filter.PropertyId = int.TryParse(_selectedPropertyId, out var propertyId) ? propertyId : null;
+        _filter.Search = string.IsNullOrWhiteSpace(_searchText) ? null : _searchText.Trim();
+        _filter.Page = 1;
+
+        await LoadEnquiriesAsync();
+    }
+
+    // Har akshar par nahi, typing rukne ke 400ms baad API call
+    private async Task OnSearchInput(ChangeEventArgs e)
+    {
+        _searchText = e.Value?.ToString() ?? string.Empty;
+
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        _searchCts = new CancellationTokenSource();
+        var token = _searchCts.Token;
+
+        try
+        {
+            await Task.Delay(400, token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        await ApplyFiltersAsync();
+    }
+
+    private async Task ClearFiltersAsync()
+    {
+        _searchCts?.Cancel();
+
+        _searchText = string.Empty;
+        _selectedStatus = string.Empty;
+        _selectedPropertyId = string.Empty;
+
+        await ApplyFiltersAsync();
+    }
+
+    private async Task GoToPageAsync(int page)
+    {
+        _filter.Page = page;
+
+        await LoadEnquiriesAsync();
+        await JS.InvokeVoidAsync("window.scrollTo", new { top = 0, behavior = "smooth" });
+    }
+
+    public void Dispose()
+    {
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+    }
+}

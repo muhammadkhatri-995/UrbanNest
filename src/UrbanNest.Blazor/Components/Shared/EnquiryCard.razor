@@ -1,0 +1,48 @@
+<article class="card enquiry-card">
+    <div class="enquiry-body">
+        <div class="enquiry-card-top">
+            <EnquiryStatusBadge Status="Enquiry.Status" />
+            <span class="chip">#@Enquiry.Id</span>
+        </div>
+
+        <h3 class="enquiry-buyer">@Enquiry.BuyerName</h3>
+
+        <div class="enquiry-contact">
+            <span>
+                <i class="bi bi-envelope"></i>
+                @Enquiry.BuyerEmail
+            </span>
+            <span>
+                <i class="bi bi-telephone"></i>
+                @Enquiry.BuyerPhone
+            </span>
+        </div>
+
+        <a class="enquiry-property-box" href="listings/@Enquiry.PropertyId">
+            <span class="enquiry-property-icon">
+                <i class="bi bi-house-door"></i>
+            </span>
+            <div class="enquiry-property-meta">
+                <span class="enquiry-property-title">@Enquiry.PropertyTitle</span>
+                <span class="enquiry-property-city">
+                    <i class="bi bi-geo-alt"></i> @Enquiry.PropertyCity
+                </span>
+            </div>
+        </a>
+
+        <p class="enquiry-message">@Enquiry.Message</p>
+
+        <div class="enquiry-footer">
+            <span class="text-sm muted">Received @ListingFormatter.TimeAgo(Enquiry.CreatedAt)</span>
+
+            <a class="btn btn-outline btn-sm" href="enquiries/@Enquiry.Id">
+                View Details <i class="bi bi-arrow-right"></i>
+            </a>
+        </div>
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired]
+    public EnquiryDto Enquiry { get; set; } = default!;
+}

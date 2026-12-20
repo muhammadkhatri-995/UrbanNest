@@ -1,0 +1,210 @@
+/* ============================================================
+   Enquiries pages: cards, details status bar, alerts
+   ============================================================ */
+
+/* ---------- Enquiry grid & cards ---------- */
+
+.enquiry-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 1.5rem;
+}
+
+.enquiry-card {
+    display: flex;
+    flex-direction: column;
+    transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
+}
+
+    .enquiry-card:hover {
+        transform: translateY(-4px);
+        box-shadow: var(--shadow-md);
+        border-color: #d7deec;
+    }
+
+.enquiry-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+    padding: 1.25rem;
+}
+
+.enquiry-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+}
+
+.enquiry-buyer {
+    font-size: 1.08rem;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.enquiry-contact {
+    display: flex;
+    flex-direction: column;
+    gap: .3rem;
+    font-size: .85rem;
+    color: var(--muted);
+}
+
+    .enquiry-contact span {
+        display: flex;
+        align-items: center;
+        gap: .45rem;
+        word-break: break-word;
+    }
+
+    .enquiry-contact i {
+        color: var(--brand-600);
+        flex-shrink: 0;
+    }
+
+.enquiry-property-box {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .75rem .85rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: #fafbfe;
+    color: var(--text);
+    transition: border-color var(--transition), background var(--transition);
+}
+
+    .enquiry-property-box:hover {
+        border-color: var(--brand-500);
+        background: var(--brand-50);
+        color: var(--text);
+    }
+
+.enquiry-property-icon {
+    flex-shrink: 0;
+    width: 2.2rem;
+    height: 2.2rem;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    background: var(--brand-50);
+    color: var(--brand-600);
+    font-size: 1rem;
+}
+
+.enquiry-property-meta {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+}
+
+.enquiry-property-title {
+    font-size: .88rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.enquiry-property-city {
+    font-size: .78rem;
+    color: var(--muted);
+}
+
+.enquiry-message {
+    font-size: .9rem;
+    color: var(--ink-600);
+    line-height: 1.6;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.enquiry-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-top: auto;
+    padding-top: .75rem;
+    border-top: 1px solid var(--line);
+}
+
+/* ---------- Enquiry details ---------- */
+
+.enquiry-status-box {
+    display: flex;
+    flex-direction: column;
+    gap: .4rem;
+    min-width: 260px;
+}
+
+.enquiry-status-actions {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+}
+
+    .enquiry-status-actions .select {
+        min-width: 155px;
+    }
+
+.enquiry-property-detail {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+    .enquiry-property-detail h3 {
+        font-size: 1.05rem;
+        font-weight: 600;
+    }
+
+.property-enquiry-actions {
+    display: flex;
+    flex-direction: column;
+    gap: .65rem;
+}
+
+    .property-enquiry-actions .btn {
+        width: 100%;
+    }
+
+/* ---------- Alerts ---------- */
+
+.alert {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    padding: .85rem 1rem;
+    border-radius: var(--radius-sm);
+    font-size: .9rem;
+    font-weight: 500;
+}
+
+.alert-success {
+    background: var(--success-bg);
+    color: var(--success-fg);
+}
+
+.alert-error {
+    background: var(--danger-bg);
+    color: var(--danger-fg);
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 575.98px) {
+    .enquiry-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .enquiry-status-box {
+        width: 100%;
+    }
+}
