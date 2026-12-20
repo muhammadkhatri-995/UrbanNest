@@ -1,8 +1,8 @@
-using Microsoft.EntityFrameworkCore;
 using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
 using UrbanNest.API.Data;
+using UrbanNest.API.Features.Enquiries;
 using UrbanNest.API.Features.Listings;
-
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,8 +15,9 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 
-// 3. Listings service register karo (interface -> asli class)
+// 3. Services register karo (interface -> asli class)
 builder.Services.AddScoped<IListingService, ListingService>();
+builder.Services.AddScoped<IEnquiryService, EnquiryService>();
 
 // 4. Controllers (enums JSON mein text ki shakal mein) aur Swagger
 builder.Services.AddControllers()
@@ -24,12 +25,16 @@ builder.Services.AddControllers()
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
+
+// 5. Errors ke liye standard ProblemDetails format
+builder.Services.AddProblemDetails();
+
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-// 5. Development mein: Swagger on karo aur seed data daalo
+// 6. Development mein: Swagger on karo aur seed data daalo
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -40,6 +45,9 @@ if (app.Environment.IsDevelopment())
     var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await DbSeeder.SeedAsync(context);
 }
+
+// 7. Khali error responses (jaise bina body ka 404) ko bhi ProblemDetails bana do
+app.UseStatusCodePages();
 
 app.UseHttpsRedirection();
 

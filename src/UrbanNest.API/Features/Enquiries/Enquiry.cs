@@ -12,7 +12,7 @@ public class Enquiry
     public String BuyerEmail { get; set; } = String.Empty;
     public String BuyerPhone { get; set; } = String.Empty;
 
-    public int propertyId { get; set; }
+    public int PropertyId { get; set; }
 
     public UrbanNest.API.Features.Listings.Property? Property { get; set; }
 
@@ -20,6 +20,6 @@ public class Enquiry
 
     public EnquiryStatus Status { get; set; } = EnquiryStatus.pending;
 
-    public DateTime createdAt { get; set; } = DateTime.Now;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
 
 }
