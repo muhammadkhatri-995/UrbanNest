@@ -1,4 +1,6 @@
 @page "/enquiries"
+@attribute [Authorize]
+@using System.Globalization
 @using Microsoft.JSInterop
 @inject EnquiryApiClient EnquiryApi
 @inject ListingApiClient ListingApi
@@ -11,6 +13,27 @@
     <div>
         <h1>Enquiries</h1>
         <p class="muted">Track, filter and manage buyer enquiries across every property.</p>
+    </div>
+
+    <div class="dashboard-actions">
+        <div class="view-toggle" role="group" aria-label="View mode">
+            <button type="button" class="btn btn-sm @(_tableView ? "btn-primary" : "btn-outline")"
+                    @onclick="() => _tableView = true">
+                <i class="bi bi-table"></i> Table
+            </button>
+            <button type="button" class="btn btn-sm @(!_tableView ? "btn-primary" : "btn-outline")"
+                    @onclick="() => _tableView = false">
+                <i class="bi bi-grid"></i> Cards
+            </button>
+        </div>
+
+        <AuthorizeView Roles="Agent">
+            <Authorized>
+                <a class="btn btn-primary" href="enquiries/new">
+                    <i class="bi bi-plus-lg"></i> Record Enquiry
+                </a>
+            </Authorized>
+        </AuthorizeView>
     </div>
 </div>
 
@@ -96,7 +119,14 @@ else if (_result is null || _result.Items.Count == 0)
         else
         {
             <h3>No enquiries yet</h3>
-            <p class="muted">Buyer enquiries will appear here as soon as they are submitted.</p>
+            <p class="muted">Buyer enquiries will appear here as soon as they are recorded.</p>
+            <AuthorizeView Roles="Agent">
+                <Authorized>
+                    <a class="btn btn-primary" href="enquiries/new">
+                        <i class="bi bi-plus-lg"></i> Record first enquiry
+                    </a>
+                </Authorized>
+            </AuthorizeView>
         }
     </div>
 }
@@ -106,12 +136,62 @@ else
         Showing <strong>@FirstItem&ndash;@LastItem</strong> of <strong>@_result.TotalCount</strong> enquiries
     </p>
 
-    <div class="enquiry-grid">
-        @foreach (var enquiry in _result.Items)
-        {
-            <EnquiryCard Enquiry="enquiry" />
-        }
-    </div>
+    @if (_tableView)
+    {
+        <section class="card">
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Buyer</th>
+                            <th>Property</th>
+                            <th>Email</th>
+                            <th>Phone</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var enquiry in _result.Items)
+                        {
+                            <tr>
+                                <td>
+                                    <strong>@enquiry.BuyerName</strong>
+                                    @if (!string.IsNullOrWhiteSpace(enquiry.CreatedByUserName))
+                                    {
+                                        <span class="table-sub">Agent: @enquiry.CreatedByUserName</span>
+                                    }
+                                </td>
+                                <td>
+                                    <a href="listings/@enquiry.PropertyId">@enquiry.PropertyTitle</a>
+                                    <span class="table-sub">@enquiry.PropertyCity</span>
+                                </td>
+                                <td>@enquiry.BuyerEmail</td>
+                                <td>@enquiry.BuyerPhone</td>
+                                <td><EnquiryStatusBadge Status="enquiry.Status" /></td>
+                                <td class="muted">@enquiry.CreatedAt.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</td>
+                                <td class="table-action">
+                                    <a class="btn btn-outline btn-sm" href="enquiries/@enquiry.Id">
+                                        Details <i class="bi bi-arrow-right"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+    else
+    {
+        <div class="enquiry-grid">
+            @foreach (var enquiry in _result.Items)
+            {
+                <EnquiryCard Enquiry="enquiry" />
+            }
+        </div>
+    }
 
     <Pagination Page="_result.Page"
                 TotalPages="_result.TotalPages"
@@ -133,7 +213,7 @@ else
     private PagedResult<EnquiryDto>? _result;
     private IReadOnlyList<PropertyDto> _properties = Array.Empty<PropertyDto>();
 
-    // Filter controls ki current values
+    private bool _tableView = true;
     private string _searchText = string.Empty;
     private string _selectedStatus = string.Empty;
     private string _selectedPropertyId = string.Empty;
@@ -141,10 +221,7 @@ else
     private bool _loading = true;
     private string? _error;
 
-    // Sirf sabse nayi request ka jawab dikhane ke liye
     private int _requestId;
-
-    // Search ke debounce ke liye
     private CancellationTokenSource? _searchCts;
 
     private bool HasActiveFilters =>
@@ -167,7 +244,6 @@ else
         await InitializeAsync();
     }
 
-    // Properties dropdown pehle, phir pehla page
     private async Task InitializeAsync()
     {
         _loading = true;
@@ -211,7 +287,6 @@ else
         {
             var result = await EnquiryApi.GetEnquiriesAsync(_filter);
 
-            // Agar is dauran nayi request chal padi, to ye purana jawab ignore karo
             if (requestId != _requestId)
             {
                 return;
@@ -242,7 +317,6 @@ else
         }
     }
 
-    // Controls ki values ko filter mein badal kar page 1 se dobara load karo
     private async Task ApplyFiltersAsync()
     {
         _filter.Status = Enum.TryParse<EnquiryStatus>(_selectedStatus, out var status) ? status : null;
@@ -253,7 +327,6 @@ else
         await LoadEnquiriesAsync();
     }
 
-    // Har akshar par nahi, typing rukne ke 400ms baad API call
     private async Task OnSearchInput(ChangeEventArgs e)
     {
         _searchText = e.Value?.ToString() ?? string.Empty;

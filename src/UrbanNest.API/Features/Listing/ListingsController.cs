@@ -1,10 +1,12 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using UrbanNest.API.Features.Listings;
 using UrbanNest.API.Infrastructure;
 
 namespace UrbanNest.API.Features.Listings;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class ListingsController : ControllerBase
 {

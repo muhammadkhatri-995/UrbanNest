@@ -1,0 +1,225 @@
+@page "/settings"
+@attribute [Authorize]
+@using System.Globalization
+@inject AuthApiClient AuthApi
+
+<PageTitle>Settings | UrbanNest</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Settings &amp; Account</h1>
+        <p class="muted">Review your profile, role permissions, and update your password.</p>
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="details-layout">
+        <div class="skeleton" style="height:260px"></div>
+        <div class="skeleton" style="height:260px"></div>
+    </div>
+}
+else if (_user is null)
+{
+    <div class="state state-error">
+        <i class="bi bi-wifi-off"></i>
+        <h3>Could not load profile</h3>
+        <p class="muted">@(_loadError ?? "Make sure the API is running and try again.")</p>
+    </div>
+}
+else
+{
+    <div class="details-layout">
+        <div class="details-main">
+            <section class="card">
+                <div class="card-body">
+                    <h2 class="section-title">Change Password</h2>
+
+                    @if (_passwordFeedback is not null)
+                    {
+                        <div class="alert @(_passwordError ? "alert-error" : "alert-success")" style="margin-bottom:1rem">
+                            <i class="bi @(_passwordError ? "bi-exclamation-circle" : "bi-check-circle")"></i>
+                            <span>@_passwordFeedback</span>
+                        </div>
+                    }
+
+                    <EditForm Model="_passwordModel" OnValidSubmit="ChangePasswordAsync">
+                        <DataAnnotationsValidator />
+
+                        <div class="login-fields">
+                            <div class="field">
+                                <label class="label" for="current-password">Current Password</label>
+                                <div class="control">
+                                    <i class="bi bi-lock"></i>
+                                    <input id="current-password" class="input" type="password"
+                                           @bind="_passwordModel.CurrentPassword" disabled="@_savingPassword" />
+                                </div>
+                                <ValidationMessage For="() => _passwordModel.CurrentPassword" />
+                            </div>
+
+                            <div class="field">
+                                <label class="label" for="new-password">New Password</label>
+                                <div class="control">
+                                    <i class="bi bi-shield-lock"></i>
+                                    <input id="new-password" class="input" type="password"
+                                           placeholder="Minimum 8 characters"
+                                           @bind="_passwordModel.NewPassword" disabled="@_savingPassword" />
+                                </div>
+                                <ValidationMessage For="() => _passwordModel.NewPassword" />
+                            </div>
+                        </div>
+
+                        <div class="enquiry-form-actions">
+                            <button class="btn btn-primary" type="submit" disabled="@_savingPassword">
+                                @if (_savingPassword)
+                                {
+                                    <span>Updating...</span>
+                                }
+                                else
+                                {
+                                    <i class="bi bi-check2-circle"></i>
+                                    <span>Update Password</span>
+                                }
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </section>
+
+            <section class="card">
+                <div class="card-body">
+                    <h2 class="section-title">Role Permission Matrix</h2>
+
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Capability</th>
+                                    <th>Admin</th>
+                                    <th>Agent</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>Access Dashboard &amp; Property Listings</td>
+                                    <td><span class="badge badge-success">Allowed</span></td>
+                                    <td><span class="badge badge-success">Allowed</span></td>
+                                </tr>
+                                <tr>
+                                    <td>Submit New Buyer Enquiries</td>
+                                    <td><span class="badge badge-danger">Restricted</span></td>
+                                    <td><span class="badge badge-success">Allowed</span></td>
+                                </tr>
+                                <tr>
+                                    <td>View Enquiries</td>
+                                    <td><span class="badge badge-info">All Enquiries</span></td>
+                                    <td><span class="badge badge-info">Own Enquiries</span></td>
+                                </tr>
+                                <tr>
+                                    <td>Update Enquiry Status (Pending / Contacted / Closed)</td>
+                                    <td><span class="badge badge-success">Allowed</span></td>
+                                    <td><span class="badge badge-danger">Restricted</span></td>
+                                </tr>
+                                <tr>
+                                    <td>User Management (Create / Activate Users)</td>
+                                    <td><span class="badge badge-success">Allowed</span></td>
+                                    <td><span class="badge badge-danger">Restricted</span></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <aside class="details-side">
+            <section class="card">
+                <div class="card-body">
+                    <h2 class="section-title">Profile Summary</h2>
+
+                    <ul class="info-list">
+                        <li>
+                            <span>Full Name</span>
+                            <span>@_user.FullName</span>
+                        </li>
+                        <li>
+                            <span>Email</span>
+                            <span>@_user.Email</span>
+                        </li>
+                        <li>
+                            <span>Role</span>
+                            <span>@_user.Role</span>
+                        </li>
+                        <li>
+                            <span>Status</span>
+                            <span>@(_user.IsActive ? "Active" : "Inactive")</span>
+                        </li>
+                        <li>
+                            <span>Member since</span>
+                            <span>@_user.CreatedAt.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</span>
+                        </li>
+                    </ul>
+                </div>
+            </section>
+        </aside>
+    </div>
+}
+
+@code {
+    private UserDto? _user;
+    private ChangePasswordModel _passwordModel = new();
+    private bool _loading = true;
+    private bool _savingPassword;
+    private string? _loadError;
+    private string? _passwordFeedback;
+    private bool _passwordError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _user = await AuthApi.GetCurrentUserAsync();
+        }
+        catch (HttpRequestException)
+        {
+            _loadError = "Unable to connect to the API server.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        if (_savingPassword)
+        {
+            return;
+        }
+
+        _savingPassword = true;
+        _passwordFeedback = null;
+        _passwordError = false;
+
+        try
+        {
+            await AuthApi.ChangePasswordAsync(_passwordModel);
+            _passwordModel = new ChangePasswordModel();
+            _passwordFeedback = "Your password has been updated.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            _passwordFeedback = ex.Message;
+            _passwordError = true;
+        }
+        catch (HttpRequestException)
+        {
+            _passwordFeedback = "Unable to reach the API server.";
+            _passwordError = true;
+        }
+        finally
+        {
+            _savingPassword = false;
+        }
+    }
+}

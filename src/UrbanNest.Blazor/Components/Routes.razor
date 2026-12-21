@@ -1,16 +1,42 @@
-﻿<Router AppAssembly="typeof(Program).Assembly">
-    <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
-        <FocusOnNavigate RouteData="routeData" Selector="h1" />
-    </Found>
-    <NotFound>
-        <LayoutView Layout="typeof(Layout.MainLayout)">
-            <div class="state">
-                <i class="bi bi-signpost-split"></i>
-                <h3>Page not found</h3>
-                <p class="muted">The page you are looking for does not exist.</p>
-                <a href="listings" class="btn btn-primary">Go to Property Listings</a>
-            </div>
-        </LayoutView>
-    </NotFound>
-</Router>
+﻿<CascadingAuthenticationState>
+    <Router AppAssembly="typeof(Program).Assembly">
+        <Found Context="routeData">
+            <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+                <NotAuthorized>
+                    @if (context.User.Identity?.IsAuthenticated != true)
+                    {
+                        <RedirectToLogin />
+                    }
+                    else
+                    {
+                        <div class="state">
+                            <i class="bi bi-shield-lock"></i>
+                            <h3>Access restricted</h3>
+                            <p class="muted">Your account role does not have permission to open this page.</p>
+                            <a href="" class="btn btn-primary">
+                                <i class="bi bi-grid-1x2"></i> Go to Dashboard
+                            </a>
+                        </div>
+                    }
+                </NotAuthorized>
+                <Authorizing>
+                    <div class="state">
+                        <div class="spinner"></div>
+                        <p class="muted">Checking your session...</p>
+                    </div>
+                </Authorizing>
+            </AuthorizeRouteView>
+            <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        </Found>
+        <NotFound>
+            <LayoutView Layout="typeof(Layout.MainLayout)">
+                <div class="state">
+                    <i class="bi bi-signpost-split"></i>
+                    <h3>Page not found</h3>
+                    <p class="muted">The page you are looking for does not exist.</p>
+                    <a href="" class="btn btn-primary">Go to Dashboard</a>
+                </div>
+            </LayoutView>
+        </NotFound>
+    </Router>
+</CascadingAuthenticationState>

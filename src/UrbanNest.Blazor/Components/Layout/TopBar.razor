@@ -1,4 +1,7 @@
-﻿<header class="topbar">
+﻿@inject PortalAuthStateProvider AuthState
+@inject NavigationManager Navigation
+
+<header class="topbar">
     <button class="btn btn-ghost btn-icon topbar-menu" aria-label="Toggle navigation" @onclick="OnMenuClick">
         <i class="bi bi-list" style="font-size:1.4rem"></i>
     </button>
@@ -13,9 +16,29 @@
             <i class="bi bi-calendar3"></i>
             @DateTime.Now.ToString("dddd, dd MMM yyyy")
         </span>
+
+        <AuthorizeView>
+            <Authorized>
+                <span class="chip topbar-role-chip">
+                    <i class="bi @(context.User.IsInRole("Admin") ? "bi-shield-check" : "bi-person-badge")"></i>
+                    @(context.User.IsInRole("Admin") ? "Admin" : "Agent")
+                </span>
+
+                <button class="btn btn-outline btn-sm" @onclick="LogoutAsync" title="Sign out">
+                    <i class="bi bi-box-arrow-right"></i>
+                    <span class="topbar-logout-text">Logout</span>
+                </button>
+            </Authorized>
+        </AuthorizeView>
     </div>
 </header>
 
 @code {
     [Parameter] public EventCallback OnMenuClick { get; set; }
+
+    private async Task LogoutAsync()
+    {
+        await AuthState.SignOutAsync();
+        Navigation.NavigateTo("login", replace: true);
+    }
 }

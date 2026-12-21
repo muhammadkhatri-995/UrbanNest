@@ -1,4 +1,7 @@
-﻿<aside class="sidebar @(IsOpen ? "open" : string.Empty)">
+﻿@inject PortalAuthStateProvider AuthState
+@inject NavigationManager Navigation
+
+<aside class="sidebar @(IsOpen ? "open" : string.Empty)">
     <div class="sidebar-brand">
         <span class="brand-mark"><i class="bi bi-buildings"></i></span>
         <div>
@@ -8,7 +11,12 @@
     </div>
 
     <nav class="sidebar-nav">
-        <span class="nav-section">Manage</span>
+        <span class="nav-section">Workspace</span>
+
+        <NavLink class="nav-item" href="" Match="NavLinkMatch.All" @onclick="OnNavigate">
+            <i class="bi bi-grid-1x2"></i>
+            <span>Dashboard</span>
+        </NavLink>
 
         <NavLink class="nav-item" href="listings" Match="NavLinkMatch.Prefix" @onclick="OnNavigate">
             <i class="bi bi-house-door"></i>
@@ -19,10 +27,48 @@
             <i class="bi bi-chat-left-text"></i>
             <span>Enquiries</span>
         </NavLink>
+
+        <AuthorizeView Roles="Admin">
+            <Authorized>
+                <span class="nav-section" style="margin-top:.85rem">Administration</span>
+                <NavLink class="nav-item" href="users" Match="NavLinkMatch.Prefix" @onclick="OnNavigate">
+                    <i class="bi bi-people"></i>
+                    <span>User Management</span>
+                </NavLink>
+            </Authorized>
+        </AuthorizeView>
+
+        <span class="nav-section" style="margin-top:.85rem">Account</span>
+
+        <NavLink class="nav-item" href="settings" Match="NavLinkMatch.Prefix" @onclick="OnNavigate">
+            <i class="bi bi-gear"></i>
+            <span>Settings</span>
+        </NavLink>
     </nav>
 
     <div class="sidebar-footer">
-        &copy; @DateTime.Now.Year UrbanNest Realty
+        <AuthorizeView>
+            <Authorized>
+                <div class="sidebar-user">
+                    <div class="sidebar-user-avatar">
+                        <i class="bi bi-person-fill"></i>
+                    </div>
+                    <div class="sidebar-user-meta">
+                        <span class="sidebar-user-name">@context.User.Identity?.Name</span>
+                        <span class="sidebar-user-role">
+                            @(context.User.IsInRole("Admin") ? "Administrator" : "Sales Agent")
+                        </span>
+                    </div>
+                </div>
+
+                <button class="sidebar-logout" @onclick="LogoutAsync">
+                    <i class="bi bi-box-arrow-left"></i>
+                    <span>Sign out</span>
+                </button>
+            </Authorized>
+        </AuthorizeView>
+
+        <div class="sidebar-copy">&copy; @DateTime.Now.Year UrbanNest Realty</div>
     </div>
 </aside>
 
@@ -30,4 +76,11 @@
     [Parameter] public bool IsOpen { get; set; }
 
     [Parameter] public EventCallback OnNavigate { get; set; }
+
+    private async Task LogoutAsync()
+    {
+        await OnNavigate.InvokeAsync();
+        await AuthState.SignOutAsync();
+        Navigation.NavigateTo("login", replace: true);
+    }
 }

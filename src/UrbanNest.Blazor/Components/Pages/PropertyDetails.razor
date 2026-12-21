@@ -1,4 +1,5 @@
 ﻿@page "/listings/{Id:int}"
+@attribute [Authorize]
 @using System.Globalization
 @inject ListingApiClient Api
 
@@ -150,6 +151,13 @@ else
                 <div class="card-body">
                     <h2 class="section-title">Buyer enquiries</h2>
                     <div class="property-enquiry-actions">
+                        <AuthorizeView Roles="Agent">
+                            <Authorized>
+                                <a class="btn btn-primary" href="enquiries/new?propertyId=@_property.Id">
+                                    <i class="bi bi-send"></i> Record Enquiry
+                                </a>
+                            </Authorized>
+                        </AuthorizeView>
                         <a class="btn btn-outline" href="enquiries?propertyId=@_property.Id">
                             <i class="bi bi-chat-left-text"></i> View Enquiries
                         </a>

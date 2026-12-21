@@ -12,6 +12,10 @@ public class EnquiryDto
 
     public int PropertyId { get; set; }
 
+    public int? CreatedByUserId { get; set; }
+
+    public string? CreatedByUserName { get; set; }
+
     public string Message { get; set; } = string.Empty;
 
     public string PropertyTitle { get; set; } = string.Empty;

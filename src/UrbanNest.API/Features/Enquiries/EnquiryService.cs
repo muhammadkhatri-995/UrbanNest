@@ -15,7 +15,6 @@ public class EnquiryService : IEnquiryService
     }
 
     // Enquiry se EnquiryDto banane ka ek hi jagah likha hua rule.
-    // Property ka title aur city EF Core khud join kar ke le aata hai.
     private static readonly Expression<Func<Enquiry, EnquiryDto>> ToDto = e => new EnquiryDto
     {
         Id = e.Id,
@@ -23,6 +22,8 @@ public class EnquiryService : IEnquiryService
         BuyerEmail = e.BuyerEmail,
         BuyerPhone = e.BuyerPhone,
         PropertyId = e.PropertyId,
+        CreatedByUserId = e.CreatedByUserId,
+        CreatedByUserName = e.CreatedByUser != null ? e.CreatedByUser.FullName : null,
         PropertyTitle = e.Property!.Title,
         PropertyCity = e.Property!.City,
         Message = e.Message,
@@ -32,6 +33,7 @@ public class EnquiryService : IEnquiryService
 
     public async Task<EnquiryDto?> CreateAsync(
         CreateEnquiryRequest request,
+        int? createdByUserId = null,
         CancellationToken cancellationToken = default)
     {
         // 1. Kya ye property sach mein maujood hai?
@@ -47,6 +49,7 @@ public class EnquiryService : IEnquiryService
         var enquiry = new Enquiry
         {
             PropertyId = request.PropertyId,
+            CreatedByUserId = createdByUserId,
             BuyerName = request.BuyerName.Trim(),
             BuyerEmail = request.BuyerEmail.Trim(),
             BuyerPhone = request.BuyerPhone.Trim(),
@@ -60,14 +63,22 @@ public class EnquiryService : IEnquiryService
         await _context.SaveChangesAsync(cancellationToken);
 
         // 4. Property ke title ke saath poora DTO wapas do
-        return await GetByIdAsync(enquiry.Id, cancellationToken);
+        return await GetByIdAsync(enquiry.Id, null, cancellationToken);
     }
 
     public async Task<PagedResult<EnquiryDto>> GetEnquiriesAsync(
         EnquiryQueryParameters query,
+        int? restrictToUserId = null,
         CancellationToken cancellationToken = default)
     {
         IQueryable<Enquiry> enquiries = _context.Enquiries.AsNoTracking();
+
+        // Agent sirf apni permitted enquiries dekh sakta hai; Admin ko sab dikhti hain
+        if (restrictToUserId.HasValue)
+        {
+            var userId = restrictToUserId.Value;
+            enquiries = enquiries.Where(e => e.CreatedByUserId == userId);
+        }
 
         if (query.Status.HasValue)
         {
@@ -114,11 +125,20 @@ public class EnquiryService : IEnquiryService
 
     public async Task<EnquiryDto?> GetByIdAsync(
         int id,
+        int? restrictToUserId = null,
         CancellationToken cancellationToken = default)
     {
-        return await _context.Enquiries
+        var query = _context.Enquiries
             .AsNoTracking()
-            .Where(e => e.Id == id)
+            .Where(e => e.Id == id);
+
+        if (restrictToUserId.HasValue)
+        {
+            var userId = restrictToUserId.Value;
+            query = query.Where(e => e.CreatedByUserId == userId);
+        }
+
+        return await query
             .Select(ToDto)
             .FirstOrDefaultAsync(cancellationToken);
     }
@@ -140,6 +160,6 @@ public class EnquiryService : IEnquiryService
         enquiry.Status = status;
         await _context.SaveChangesAsync(cancellationToken);
 
-        return await GetByIdAsync(id, cancellationToken);
+        return await GetByIdAsync(id, null, cancellationToken);
     }
 }

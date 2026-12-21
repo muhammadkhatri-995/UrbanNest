@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -16,10 +17,19 @@ public class ListingApiClient
     };
 
     private readonly HttpClient _http;
+    private readonly AuthSessionStore _session;
 
-    public ListingApiClient(HttpClient http)
+    public ListingApiClient(IHttpClientFactory factory, AuthSessionStore session)
     {
-        _http = http;
+        _http = factory.CreateClient("UrbanNestApi");
+        _session = session;
+    }
+
+    private void AttachToken()
+    {
+        _http.DefaultRequestHeaders.Authorization = _session.IsAuthenticated && !string.IsNullOrWhiteSpace(_session.Token)
+            ? new AuthenticationHeaderValue("Bearer", _session.Token)
+            : null;
     }
 
     // GET api/listings?page=..&pageSize=..&city=..&search=..&propertyType=..
@@ -51,6 +61,7 @@ public class ListingApiClient
 
         var url = QueryHelpers.AddQueryString("api/listings", query);
 
+        AttachToken();
         var result = await _http.GetFromJsonAsync<PagedResult<PropertyDto>>(
             url, JsonOptions, cancellationToken);
 
@@ -62,6 +73,7 @@ public class ListingApiClient
         int id,
         CancellationToken cancellationToken = default)
     {
+        AttachToken();
         using var response = await _http.GetAsync($"api/listings/{id}", cancellationToken);
 
         if (response.StatusCode == HttpStatusCode.NotFound)
@@ -78,6 +90,7 @@ public class ListingApiClient
     public async Task<IReadOnlyList<string>> GetCitiesAsync(
         CancellationToken cancellationToken = default)
     {
+        AttachToken();
         var cities = await _http.GetFromJsonAsync<List<string>>(
             "api/listings/cities", JsonOptions, cancellationToken);
 

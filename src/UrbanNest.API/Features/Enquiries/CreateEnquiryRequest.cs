@@ -9,7 +9,7 @@ public class CreateEnquiryRequest
 
     [Required(ErrorMessage ="Buyer Name is required")]
     [StringLength(100, MinimumLength = 2, ErrorMessage = "Buyer name must be between 2 and 100 characters.")]
-    public string BuyerName { get; set; }
+    public string BuyerName { get; set; } = string.Empty;
 
 
     [Required(ErrorMessage = "Buyer email is required.")]

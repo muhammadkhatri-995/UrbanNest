@@ -1,10 +1,263 @@
 ﻿@page "/"
-@inject NavigationManager Navigation
+@attribute [Authorize]
+@using System.Globalization
+@inject DashboardApiClient DashboardApi
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Dashboard | UrbanNest</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Welcome back, @_userName</h1>
+        <p class="muted">Here is the live overview of UrbanNest Realty properties and buyer enquiries.</p>
+    </div>
+
+    <div class="dashboard-actions">
+        <a class="btn btn-outline" href="listings">
+            <i class="bi bi-house-door"></i> Browse Listings
+        </a>
+
+        <AuthorizeView Roles="Agent">
+            <Authorized>
+                <a class="btn btn-primary" href="enquiries/new">
+                    <i class="bi bi-plus-lg"></i> Record Enquiry
+                </a>
+            </Authorized>
+        </AuthorizeView>
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="kpi-grid">
+        @for (var i = 0; i < 4; i++)
+        {
+            <div class="card"><div class="card-body"><div class="skeleton" style="height:68px"></div></div></div>
+        }
+    </div>
+    <div class="dashboard-grid" style="margin-top:1.5rem">
+        <div class="skeleton" style="height:280px"></div>
+        <div class="skeleton" style="height:280px"></div>
+    </div>
+}
+else if (_error is not null)
+{
+    <div class="state state-error">
+        <i class="bi bi-wifi-off"></i>
+        <h3>Could not load dashboard</h3>
+        <p class="muted">@_error</p>
+        <button class="btn btn-primary" @onclick="LoadAsync">
+            <i class="bi bi-arrow-clockwise"></i> Try again
+        </button>
+    </div>
+}
+else if (_summary is not null)
+{
+    <section class="kpi-grid">
+        <div class="card kpi-card">
+            <div class="card-body kpi-body">
+                <span class="kpi-icon kpi-teal"><i class="bi bi-buildings"></i></span>
+                <div>
+                    <span class="label">Total Properties</span>
+                    <p class="kpi-value">@_summary.TotalProperties</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card kpi-card">
+            <div class="card-body kpi-body">
+                <span class="kpi-icon kpi-green"><i class="bi bi-check2-circle"></i></span>
+                <div>
+                    <span class="label">Active Listings</span>
+                    <p class="kpi-value">@_summary.ActiveListings</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card kpi-card">
+            <div class="card-body kpi-body">
+                <span class="kpi-icon kpi-blue"><i class="bi bi-chat-left-text"></i></span>
+                <div>
+                    <span class="label">@(_isAdmin ? "Total Enquiries" : "My Enquiries")</span>
+                    <p class="kpi-value">@_summary.TotalEnquiries</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card kpi-card">
+            <div class="card-body kpi-body">
+                <span class="kpi-icon kpi-amber"><i class="bi bi-hourglass-split"></i></span>
+                <div>
+                    <span class="label">Pending Enquiries</span>
+                    <p class="kpi-value">@_summary.PendingEnquiries</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="dashboard-grid">
+        <div class="card">
+            <div class="card-body">
+                <div class="section-header">
+                    <h2 class="section-title" style="margin-bottom:0">Property Overview</h2>
+                    <span class="chip">@_summary.TotalProperties total</span>
+                </div>
+
+                @if (_summary.PropertiesByType.Count == 0)
+                {
+                    <p class="muted">No property statistics available yet.</p>
+                }
+                else
+                {
+                    <div class="overview-bars">
+                        @foreach (var item in _summary.PropertiesByType)
+                        {
+                            var percent = _summary.TotalProperties > 0
+                                ? Math.Round((double)item.Count / _summary.TotalProperties * 100)
+                                : 0;
+
+                            <div class="overview-row">
+                                <div class="overview-row-top">
+                                    <span>@item.PropertyType</span>
+                                    <span class="muted">@item.Count (@percent%)</span>
+                                </div>
+                                <div class="overview-track">
+                                    <div class="overview-fill" style="width:@percent%"></div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+
+                <div class="overview-status-chips">
+                    @foreach (var st in _summary.PropertiesByStatus)
+                    {
+                        <span class="chip">@st.Status: @st.Count</span>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-body">
+                <div class="section-header">
+                    <h2 class="section-title" style="margin-bottom:0">Recent Enquiries</h2>
+                    <a class="text-sm" href="enquiries">View all <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                @if (_summary.RecentEnquiries.Count == 0)
+                {
+                    <p class="muted">No enquiries recorded yet.</p>
+                }
+                else
+                {
+                    <ul class="recent-list">
+                        @foreach (var enquiry in _summary.RecentEnquiries)
+                        {
+                            <li>
+                                <a class="recent-item" href="enquiries/@enquiry.Id">
+                                    <div class="recent-item-main">
+                                        <strong>@enquiry.BuyerName</strong>
+                                        <span class="muted">@enquiry.PropertyTitle</span>
+                                    </div>
+                                    <div class="recent-item-side">
+                                        <EnquiryStatusBadge Status="enquiry.Status" />
+                                        <span class="text-sm muted">@ListingFormatter.TimeAgo(enquiry.CreatedAt)</span>
+                                    </div>
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+
+        <div class="card dashboard-full">
+            <div class="card-body">
+                <div class="section-header">
+                    <h2 class="section-title" style="margin-bottom:0">Recent Properties</h2>
+                    <a class="text-sm" href="listings">Browse all <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                @if (_summary.RecentProperties.Count == 0)
+                {
+                    <p class="muted">No properties available yet.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Property</th>
+                                    <th>City</th>
+                                    <th>Type</th>
+                                    <th>Price</th>
+                                    <th>Status</th>
+                                    <th>Listed</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var property in _summary.RecentProperties)
+                                {
+                                    <tr>
+                                        <td><strong>@property.Title</strong></td>
+                                        <td>@property.City</td>
+                                        <td>@property.PropertyType</td>
+                                        <td class="price-cell">@ListingFormatter.Price(property)</td>
+                                        <td><StatusBadge Status="property.Status" /></td>
+                                        <td class="muted">@property.CreatedAt.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</td>
+                                        <td class="table-action">
+                                            <a class="btn btn-outline btn-sm" href="listings/@property.Id">View</a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+}
 
 @code {
-    // Dashboard Module 2/3 ke baad banega. Abhi home seedha listings par bhejta hai.
-    protected override void OnInitialized()
+    private DashboardSummaryDto? _summary;
+    private string _userName = "Team";
+    private bool _isAdmin;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
     {
-        Navigation.NavigateTo("listings", replace: true);
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _userName = state.User.Identity?.Name ?? "Team";
+        _isAdmin = state.User.IsInRole("Admin");
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            _summary = await DashboardApi.GetSummaryAsync();
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Could not reach the API server. Make sure the API is running and try again.";
+        }
+        catch (TaskCanceledException)
+        {
+            _error = "The request took too long. Please try again.";
+        }
+        finally
+        {
+            _loading = false;
+        }
     }
 }

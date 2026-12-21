@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: urbannest-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-urbannest}
+      POSTGRES_USER: ${POSTGRES_USER:-urbannest}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "5433:5432"
+    volumes:
+      - urbannest_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-urbannest} -d ${POSTGRES_DB:-urbannest}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: src/UrbanNest.API/Dockerfile
+    container_name: urbannest-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DisableHttpsRedirection: "true"
+      Database__AutoMigrate: "true"
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-urbannest};Username=${POSTGRES_USER:-urbannest};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      Jwt__Issuer: UrbanNest.API
+      Jwt__Audience: UrbanNest.Portal
+      Jwt__Key: ${JWT_KEY:?Set JWT_KEY in .env}
+      Jwt__ExpiryMinutes: "60"
+      SeedSettings__AdminPassword: ${ADMIN_SEED_PASSWORD:-}
+      SeedSettings__AgentPassword: ${AGENT_SEED_PASSWORD:-}
+      Cors__AllowedOrigins__0: http://localhost:5026
+    ports:
+      - "5272:8080"
+
+  blazor:
+    build:
+      context: .
+      dockerfile: src/UrbanNest.Blazor/Dockerfile
+    container_name: urbannest-blazor
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DisableHttpsRedirection: "true"
+      ApiSettings__BaseUrl: http://api:8080/
+    ports:
+      - "5026:8080"
+
+volumes:
+  urbannest_pgdata:

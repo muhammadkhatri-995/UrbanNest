@@ -1,9 +1,13 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using UrbanNest.API.Features.Identity;
 using UrbanNest.API.Infrastructure;
 
 namespace UrbanNest.API.Features.Enquiries;
 
 [ApiController]
+[Authorize(Roles = $"{nameof(UserRole.Admin)},{nameof(UserRole.Agent)}")]
 [Route("api/[controller]")]
 public class EnquiriesController : ControllerBase
 {
@@ -14,19 +18,21 @@ public class EnquiriesController : ControllerBase
         _enquiryService = enquiryService;
     }
 
-    // POST /api/enquiries
+    // POST /api/enquiries (Sirf Agent enquiry submit kar sakta hai)
     [HttpPost]
+    [Authorize(Roles = nameof(UserRole.Agent))]
     [ProducesResponseType(typeof(EnquiryDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<EnquiryDto>> CreateEnquiry(
         [FromBody] CreateEnquiryRequest request,
         CancellationToken cancellationToken)
     {
-        var enquiry = await _enquiryService.CreateAsync(request, cancellationToken);
+        var userId = GetCurrentUserId();
+        var enquiry = await _enquiryService.CreateAsync(request, userId, cancellationToken);
 
         if (enquiry is null)
         {
-            // Property maujood nahi: PropertyId field par error laga kar 400 bhejo
             ModelState.AddModelError(
                 nameof(request.PropertyId),
                 $"Property with id {request.PropertyId} does not exist.");
@@ -34,11 +40,10 @@ public class EnquiriesController : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        // 201 Created + Location header (nayi enquiry ka URL)
         return CreatedAtAction(nameof(GetEnquiry), new { id = enquiry.Id }, enquiry);
     }
 
-    // GET /api/enquiries?page=1&pageSize=10&status=Pending&propertyId=5&search=ahmed
+    // GET /api/enquiries?page=1&pageSize=10&status=pending&propertyId=5&search=ahmed
     [HttpGet]
     [ProducesResponseType(typeof(PagedResult<EnquiryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
@@ -46,7 +51,8 @@ public class EnquiriesController : ControllerBase
         [FromQuery] EnquiryQueryParameters query,
         CancellationToken cancellationToken)
     {
-        var result = await _enquiryService.GetEnquiriesAsync(query, cancellationToken);
+        var restrictToUserId = GetRestrictedUserId();
+        var result = await _enquiryService.GetEnquiriesAsync(query, restrictToUserId, cancellationToken);
         return Ok(result);
     }
 
@@ -58,7 +64,8 @@ public class EnquiriesController : ControllerBase
         int id,
         CancellationToken cancellationToken)
     {
-        var enquiry = await _enquiryService.GetByIdAsync(id, cancellationToken);
+        var restrictToUserId = GetRestrictedUserId();
+        var enquiry = await _enquiryService.GetByIdAsync(id, restrictToUserId, cancellationToken);
 
         if (enquiry is null)
         {
@@ -68,17 +75,19 @@ public class EnquiriesController : ControllerBase
         return Ok(enquiry);
     }
 
-    // PATCH /api/enquiries/5/status   body: { "status": "Contacted" }
+    // PATCH /api/enquiries/5/status   body: { "status": "contracted" }
+    // Sirf Admin enquiry ka status update kar sakta hai
     [HttpPatch("{id:int}/status")]
+    [Authorize(Roles = nameof(UserRole.Admin))]
     [ProducesResponseType(typeof(EnquiryDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<EnquiryDto>> UpdateStatus(
         int id,
         [FromBody] UpdateEnquiryStatusRequest request,
         CancellationToken cancellationToken)
     {
-        // [Required] pehle hi check kar chuka hai, is liye Value yahan safe hai
         var enquiry = await _enquiryService.UpdateStatusAsync(id, request.Status!.Value, cancellationToken);
 
         if (enquiry is null)
@@ -88,6 +97,16 @@ public class EnquiriesController : ControllerBase
 
         return Ok(enquiry);
     }
+
+    private int? GetCurrentUserId()
+    {
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return int.TryParse(raw, out var id) ? id : null;
+    }
+
+    // Admin sab enquiries dekhta hai (null); Agent sirf apni permitted enquiries dekhta hai
+    private int? GetRestrictedUserId() =>
+        User.IsInRole(nameof(UserRole.Admin)) ? null : GetCurrentUserId();
 
     private NotFoundObjectResult EnquiryNotFound(int id)
     {

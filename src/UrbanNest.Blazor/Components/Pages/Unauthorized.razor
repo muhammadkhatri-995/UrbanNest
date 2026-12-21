@@ -1,0 +1,13 @@
+@page "/unauthorized"
+@attribute [Authorize]
+
+<PageTitle>Access Restricted | UrbanNest</PageTitle>
+
+<div class="state">
+    <i class="bi bi-shield-lock"></i>
+    <h3>Access restricted</h3>
+    <p class="muted">You do not have permission to view this page with your current role.</p>
+    <a class="btn btn-primary" href="">
+        <i class="bi bi-grid-1x2"></i> Back to Dashboard
+    </a>
+</div>

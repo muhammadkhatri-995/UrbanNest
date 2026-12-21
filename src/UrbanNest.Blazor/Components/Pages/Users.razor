@@ -1,0 +1,305 @@
+@page "/users"
+@attribute [Authorize(Roles = "Admin")]
+@using System.Globalization
+@using System.Security.Claims
+@inject UsersApiClient UsersApi
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>User Management | UrbanNest</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>User Management</h1>
+        <p class="muted">Create staff accounts and manage portal access for Admins and Agents.</p>
+    </div>
+
+    <button class="btn btn-primary" @onclick="ToggleCreateForm">
+        <i class="bi @(_showCreateForm ? "bi-x-lg" : "bi-person-plus")"></i>
+        <span>@(_showCreateForm ? "Close Form" : "Add User")</span>
+    </button>
+</div>
+
+@if (_feedback is not null)
+{
+    <div class="alert @(_feedbackError ? "alert-error" : "alert-success")" style="margin-bottom:1.25rem">
+        <i class="bi @(_feedbackError ? "bi-exclamation-circle" : "bi-check-circle")"></i>
+        <span>@_feedback</span>
+    </div>
+}
+
+@if (_showCreateForm)
+{
+    <section class="card enquiry-form-card" style="margin-bottom:1.5rem">
+        <div class="card-body">
+            <h2 class="section-title">Create Staff Account</h2>
+
+            <EditForm Model="_newUser" OnValidSubmit="CreateUserAsync">
+                <DataAnnotationsValidator />
+
+                @if (_createError is not null)
+                {
+                    <div class="alert alert-error" style="margin-bottom:1rem">
+                        <i class="bi bi-exclamation-circle"></i>
+                        <span>@_createError</span>
+                    </div>
+                }
+
+                <div class="enquiry-form-grid">
+                    <div class="field">
+                        <label class="label" for="user-name">Full Name</label>
+                        <div class="control">
+                            <i class="bi bi-person"></i>
+                            <input id="user-name" class="input" type="text"
+                                   placeholder="e.g. Sara Khan"
+                                   @bind="_newUser.FullName" disabled="@_creating" />
+                        </div>
+                        <ValidationMessage For="() => _newUser.FullName" />
+                    </div>
+
+                    <div class="field">
+                        <label class="label" for="user-role">Role</label>
+                        <div class="control">
+                            <i class="bi bi-shield"></i>
+                            <select id="user-role" class="select" @bind="_newUser.Role" disabled="@_creating">
+                                <option value="@UserRole.Agent">Agent</option>
+                                <option value="@UserRole.Admin">Admin</option>
+                            </select>
+                        </div>
+                        <ValidationMessage For="() => _newUser.Role" />
+                    </div>
+
+                    <div class="field">
+                        <label class="label" for="user-email">Email</label>
+                        <div class="control">
+                            <i class="bi bi-envelope"></i>
+                            <input id="user-email" class="input" type="email"
+                                   placeholder="sara@urbannest.local"
+                                   @bind="_newUser.Email" disabled="@_creating" />
+                        </div>
+                        <ValidationMessage For="() => _newUser.Email" />
+                    </div>
+
+                    <div class="field">
+                        <label class="label" for="user-password">Temporary Password</label>
+                        <div class="control">
+                            <i class="bi bi-lock"></i>
+                            <input id="user-password" class="input" type="password"
+                                   placeholder="Minimum 8 characters"
+                                   @bind="_newUser.Password" disabled="@_creating" />
+                        </div>
+                        <ValidationMessage For="() => _newUser.Password" />
+                    </div>
+                </div>
+
+                <div class="enquiry-form-actions">
+                    <button type="button" class="btn btn-outline" @onclick="ToggleCreateForm">Cancel</button>
+                    <button type="submit" class="btn btn-primary" disabled="@_creating">
+                        @if (_creating)
+                        {
+                            <span>Creating...</span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-check2-circle"></i>
+                            <span>Create User</span>
+                        }
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </section>
+}
+
+@if (_loading)
+{
+    <div class="card"><div class="card-body"><div class="skeleton" style="height:240px"></div></div></div>
+}
+else if (_loadError is not null)
+{
+    <div class="state state-error">
+        <i class="bi bi-wifi-off"></i>
+        <h3>Could not load users</h3>
+        <p class="muted">@_loadError</p>
+        <button class="btn btn-primary" @onclick="LoadUsersAsync">
+            <i class="bi bi-arrow-clockwise"></i> Try again
+        </button>
+    </div>
+}
+else
+{
+    <section class="card">
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var user in _users)
+                    {
+                        var isSelf = user.Id == _currentUserId;
+
+                        <tr>
+                            <td>
+                                <strong>@user.FullName</strong>
+                                @if (isSelf)
+                                {
+                                    <span class="chip" style="margin-left:.4rem">You</span>
+                                }
+                            </td>
+                            <td>@user.Email</td>
+                            <td>
+                                <span class="badge @(user.Role == UserRole.Admin ? "badge-info" : "badge-warning")">
+                                    @user.Role
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge @(user.IsActive ? "badge-success" : "badge-danger")">
+                                    @(user.IsActive ? "Active" : "Inactive")
+                                </span>
+                            </td>
+                            <td class="muted">@user.CreatedAt.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</td>
+                            <td class="table-action">
+                                @if (!isSelf)
+                                {
+                                    <button class="btn btn-outline btn-sm"
+                                            disabled="@(_togglingUserId == user.Id)"
+                                            @onclick="() => ToggleStatusAsync(user)">
+                                        @(user.IsActive ? "Deactivate" : "Activate")
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    private IReadOnlyList<UserDto> _users = Array.Empty<UserDto>();
+    private CreateUserModel _newUser = new();
+    private int _currentUserId;
+
+    private bool _loading = true;
+    private bool _showCreateForm;
+    private bool _creating;
+    private int? _togglingUserId;
+    private string? _loadError;
+    private string? _createError;
+    private string? _feedback;
+    private bool _feedbackError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        var rawId = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        int.TryParse(rawId, out _currentUserId);
+
+        await LoadUsersAsync();
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        _loading = true;
+        _loadError = null;
+
+        try
+        {
+            _users = await UsersApi.GetUsersAsync();
+        }
+        catch (HttpRequestException)
+        {
+            _loadError = "Unable to reach the API. Please try again.";
+        }
+        catch (TaskCanceledException)
+        {
+            _loadError = "Request timed out. Please try again.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ToggleCreateForm()
+    {
+        _showCreateForm = !_showCreateForm;
+        _createError = null;
+        if (_showCreateForm)
+        {
+            _newUser = new CreateUserModel();
+        }
+    }
+
+    private async Task CreateUserAsync()
+    {
+        if (_creating)
+        {
+            return;
+        }
+
+        _creating = true;
+        _createError = null;
+        _feedback = null;
+
+        try
+        {
+            var created = await UsersApi.CreateUserAsync(_newUser);
+            _showCreateForm = false;
+            _feedback = $"Created {created.Role} account for {created.FullName}.";
+            _feedbackError = false;
+            await LoadUsersAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            _createError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _createError = "Unable to reach the API. Please try again.";
+        }
+        finally
+        {
+            _creating = false;
+        }
+    }
+
+    private async Task ToggleStatusAsync(UserDto user)
+    {
+        _togglingUserId = user.Id;
+        _feedback = null;
+        _feedbackError = false;
+
+        try
+        {
+            var updated = await UsersApi.UpdateUserStatusAsync(user.Id, !user.IsActive);
+            if (updated is not null)
+            {
+                _feedback = $"{updated.FullName} is now {(updated.IsActive ? "Active" : "Inactive")}.";
+                await LoadUsersAsync();
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            _feedback = ex.Message;
+            _feedbackError = true;
+        }
+        catch (HttpRequestException)
+        {
+            _feedback = "Unable to reach the API. Please try again.";
+            _feedbackError = true;
+        }
+        finally
+        {
+            _togglingUserId = null;
+        }
+    }
+}

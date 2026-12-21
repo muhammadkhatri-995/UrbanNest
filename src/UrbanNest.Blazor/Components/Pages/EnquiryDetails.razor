@@ -1,4 +1,5 @@
 @page "/enquiries/{Id:int}"
+@attribute [Authorize]
 @using System.Globalization
 @inject EnquiryApiClient Api
 
@@ -41,7 +42,7 @@ else if (_enquiry is null)
     <div class="state">
         <i class="bi bi-chat-square-dots"></i>
         <h3>Enquiry not found</h3>
-        <p class="muted">No enquiry exists with id @Id. It may have been removed.</p>
+        <p class="muted">No enquiry exists with id @Id, or you do not have permission to view it.</p>
         <a class="btn btn-primary" href="enquiries">
             <i class="bi bi-arrow-left"></i> Back to enquiries
         </a>
@@ -64,31 +65,35 @@ else
             </p>
         </div>
 
-        <div class="enquiry-status-box">
-            <label class="label" for="status-update">Update status</label>
-            <div class="enquiry-status-actions">
-                <select id="status-update" class="select" @bind="_selectedStatus" disabled="@_updatingStatus">
-                    @foreach (var status in Enum.GetValues<EnquiryStatus>())
-                    {
-                        <option value="@status">@EnquiryFormatter.StatusLabel(status)</option>
-                    }
-                </select>
+        <AuthorizeView Roles="Admin">
+            <Authorized>
+                <div class="enquiry-status-box">
+                    <label class="label" for="status-update">Update status</label>
+                    <div class="enquiry-status-actions">
+                        <select id="status-update" class="select" @bind="_selectedStatus" disabled="@_updatingStatus">
+                            @foreach (var status in Enum.GetValues<EnquiryStatus>())
+                            {
+                                <option value="@status">@EnquiryFormatter.StatusLabel(status)</option>
+                            }
+                        </select>
 
-                <button class="btn btn-primary"
-                        disabled="@(_updatingStatus || _selectedStatus == _enquiry.Status)"
-                        @onclick="UpdateStatusAsync">
-                    @if (_updatingStatus)
-                    {
-                        <span>Saving...</span>
-                    }
-                    else
-                    {
-                        <i class="bi bi-check2-circle"></i>
-                        <span>Save</span>
-                    }
-                </button>
-            </div>
-        </div>
+                        <button class="btn btn-primary"
+                                disabled="@(_updatingStatus || _selectedStatus == _enquiry.Status)"
+                                @onclick="UpdateStatusAsync">
+                            @if (_updatingStatus)
+                            {
+                                <span>Saving...</span>
+                            }
+                            else
+                            {
+                                <i class="bi bi-check2-circle"></i>
+                                <span>Save</span>
+                            }
+                        </button>
+                    </div>
+                </div>
+            </Authorized>
+        </AuthorizeView>
     </div>
 
     @if (_statusFeedback is not null)
@@ -160,6 +165,13 @@ else
                             <span>Email</span>
                             <span>@_enquiry.BuyerEmail</span>
                         </li>
+                        @if (!string.IsNullOrWhiteSpace(_enquiry.CreatedByUserName))
+                        {
+                            <li>
+                                <span>Recorded by</span>
+                                <span>@_enquiry.CreatedByUserName</span>
+                            </li>
+                        }
                         <li>
                             <span>Submitted on</span>
                             <span>@_enquiry.CreatedAt.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</span>
@@ -193,10 +205,7 @@ else
     private string? _statusFeedback;
     private bool _statusFeedbackError;
 
-    // Same Id par dobara API call na ho
     private int _loadedId;
-
-    // Sirf sabse nayi request ka jawab dikhane ke liye
     private int _requestId;
 
     protected override async Task OnParametersSetAsync()
@@ -283,6 +292,11 @@ else
             _enquiry = updated;
             _selectedStatus = updated.Status;
             _statusFeedback = $"Status updated to {EnquiryFormatter.StatusLabel(updated.Status)}.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            _statusFeedback = ex.Message;
+            _statusFeedbackError = true;
         }
         catch (HttpRequestException)
         {

@@ -1,0 +1,182 @@
+@page "/login"
+@layout AuthLayout
+@attribute [AllowAnonymous]
+@inject AuthApiClient AuthApi
+@inject PortalAuthStateProvider AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Sign In | UrbanNest Realty</PageTitle>
+
+<div class="login-shell">
+    <section class="login-visual">
+        <div class="login-visual-inner">
+            <div class="sidebar-brand" style="padding:0">
+                <span class="brand-mark"><i class="bi bi-buildings"></i></span>
+                <div>
+                    <span class="brand-name">UrbanNest</span>
+                    <span class="brand-sub">Realty</span>
+                </div>
+            </div>
+
+            <div class="login-hero">
+                <span class="login-pill">Internal Agency Portal</span>
+                <h1>Manage properties &amp; buyer enquiries with clarity.</h1>
+                <p>
+                    A modular real estate workspace for UrbanNest Realty teams to browse
+                    verified listings, track buyer enquiries, and coordinate follow-ups.
+                </p>
+            </div>
+
+            <div class="login-highlights">
+                <div class="login-highlight">
+                    <i class="bi bi-house-check"></i>
+                    <div>
+                        <strong>Portfolio Directory</strong>
+                        <span>Search and filter across major cities</span>
+                    </div>
+                </div>
+                <div class="login-highlight">
+                    <i class="bi bi-chat-left-dots"></i>
+                    <div>
+                        <strong>Enquiry Pipeline</strong>
+                        <span>Pending, contacted, and closed tracking</span>
+                    </div>
+                </div>
+                <div class="login-highlight">
+                    <i class="bi bi-shield-lock"></i>
+                    <div>
+                        <strong>Role-Based Access</strong>
+                        <span>Dedicated workflows for Admins &amp; Agents</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="login-panel">
+        <div class="card login-card">
+            <div class="card-body">
+                <div class="login-card-header">
+                    <h2>Sign in to your account</h2>
+                    <p class="muted">Enter your UrbanNest staff credentials to continue.</p>
+                </div>
+
+                @if (_error is not null)
+                {
+                    <div class="alert alert-error" style="margin-bottom:1.25rem">
+                        <i class="bi bi-exclamation-circle"></i>
+                        <span>@_error</span>
+                    </div>
+                }
+
+                <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+                    <DataAnnotationsValidator />
+
+                    <div class="login-fields">
+                        <div class="field">
+                            <label class="label" for="login-email">Email Address</label>
+                            <div class="control">
+                                <i class="bi bi-envelope"></i>
+                                <input id="login-email" class="input" type="email"
+                                       placeholder="name@urbannest.local"
+                                       @bind="_model.Email" disabled="@_submitting" />
+                            </div>
+                            <ValidationMessage For="() => _model.Email" />
+                        </div>
+
+                        <div class="field">
+                            <label class="label" for="login-password">Password</label>
+                            <div class="control control-with-action">
+                                <i class="bi bi-lock"></i>
+                                <input id="login-password" class="input"
+                                       type="@(_showPassword ? "text" : "password")"
+                                       placeholder="Enter your password"
+                                       @bind="_model.Password" disabled="@_submitting" />
+                                <button type="button" class="control-action"
+                                        aria-label="Toggle password visibility"
+                                        @onclick="() => _showPassword = !_showPassword">
+                                    <i class="bi @(_showPassword ? "bi-eye-slash" : "bi-eye")"></i>
+                                </button>
+                            </div>
+                            <ValidationMessage For="() => _model.Password" />
+                        </div>
+                    </div>
+
+                    <button class="btn btn-primary login-submit" type="submit" disabled="@_submitting">
+                        @if (_submitting)
+                        {
+                            <span>Signing in...</span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-box-arrow-in-right"></i>
+                            <span>Sign In</span>
+                        }
+                    </button>
+                </EditForm>
+
+                <div class="login-sample-box">
+                    <span class="label">Development Accounts (Quick Fill Email)</span>
+                    <div class="login-sample-chips">
+                        <button type="button" class="chip chip-btn" @onclick='() => _model.Email = "admin@urbannest.local"'>
+                            <i class="bi bi-shield-check"></i> admin@urbannest.local
+                        </button>
+                        <button type="button" class="chip chip-btn" @onclick='() => _model.Email = "agent@urbannest.local"'>
+                            <i class="bi bi-person-badge"></i> agent@urbannest.local
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+@code {
+    private readonly LoginModel _model = new();
+    private bool _submitting;
+    private bool _showPassword;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthState.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+        {
+            Navigation.NavigateTo("", replace: true);
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_submitting)
+        {
+            return;
+        }
+
+        _submitting = true;
+        _error = null;
+
+        try
+        {
+            var response = await AuthApi.LoginAsync(_model);
+            await AuthState.SignInAsync(response);
+            Navigation.NavigateTo("", replace: true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _error = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Unable to reach the authentication server. Make sure the API is running.";
+        }
+        catch (TaskCanceledException)
+        {
+            _error = "The sign-in request timed out. Please try again.";
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+}

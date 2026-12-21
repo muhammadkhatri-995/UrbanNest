@@ -1,0 +1,221 @@
+@page "/enquiries/new"
+@attribute [Authorize(Roles = "Agent")]
+@inject EnquiryApiClient EnquiryApi
+@inject ListingApiClient ListingApi
+@inject NavigationManager Navigation
+
+<PageTitle>Record Enquiry | UrbanNest</PageTitle>
+
+<nav class="breadcrumb" aria-label="Breadcrumb">
+    <a class="back-link" href="enquiries">
+        <i class="bi bi-arrow-left"></i> Back to enquiries
+    </a>
+</nav>
+
+<div class="page-header">
+    <div>
+        <h1>Record Buyer Enquiry</h1>
+        <p class="muted">Log a buyer enquiry on behalf of an interested client.</p>
+    </div>
+</div>
+
+@if (_loadingProperties)
+{
+    <div class="card enquiry-form-card">
+        <div class="card-body">
+            <div class="skeleton sk-line" style="width:45%;height:22px;margin-bottom:1.25rem"></div>
+            <div class="skeleton" style="height:44px;margin-bottom:1rem"></div>
+            <div class="skeleton" style="height:44px;margin-bottom:1rem"></div>
+            <div class="skeleton" style="height:120px"></div>
+        </div>
+    </div>
+}
+else if (_loadError is not null)
+{
+    <div class="state state-error">
+        <i class="bi bi-wifi-off"></i>
+        <h3>Could not load properties</h3>
+        <p class="muted">@_loadError</p>
+        <button class="btn btn-primary" @onclick="LoadPropertiesAsync">
+            <i class="bi bi-arrow-clockwise"></i> Try again
+        </button>
+    </div>
+}
+else
+{
+    <section class="card enquiry-form-card">
+        <div class="card-body">
+            <EditForm Model="_model" OnValidSubmit="SubmitAsync">
+                <DataAnnotationsValidator />
+
+                @if (_submitError is not null)
+                {
+                    <div class="alert alert-error" style="margin-bottom:1.25rem">
+                        <i class="bi bi-exclamation-circle"></i>
+                        <span>@_submitError</span>
+                    </div>
+                }
+
+                <div class="enquiry-form-grid">
+                    <div class="field enquiry-form-full">
+                        <label class="label" for="property-id">Property</label>
+                        <div class="control">
+                            <i class="bi bi-house-door"></i>
+                            <select id="property-id" class="select" @bind="_model.PropertyId" disabled="@_submitting">
+                                <option value="0">Select a property...</option>
+                                @foreach (var property in _properties)
+                                {
+                                    <option value="@property.Id">@property.Title — @property.City (@ListingFormatter.Price(property))</option>
+                                }
+                            </select>
+                        </div>
+                        <ValidationMessage For="() => _model.PropertyId" />
+                    </div>
+
+                    <div class="field">
+                        <label class="label" for="buyer-name">Buyer Name</label>
+                        <div class="control">
+                            <i class="bi bi-person"></i>
+                            <input id="buyer-name" class="input" type="text"
+                                   placeholder="e.g. Ahmed Khan"
+                                   @bind="_model.BuyerName" disabled="@_submitting" />
+                        </div>
+                        <ValidationMessage For="() => _model.BuyerName" />
+                    </div>
+
+                    <div class="field">
+                        <label class="label" for="buyer-phone">Phone Number</label>
+                        <div class="control">
+                            <i class="bi bi-telephone"></i>
+                            <input id="buyer-phone" class="input" type="tel"
+                                   placeholder="e.g. +92 300 1234567"
+                                   @bind="_model.BuyerPhone" disabled="@_submitting" />
+                        </div>
+                        <ValidationMessage For="() => _model.BuyerPhone" />
+                    </div>
+
+                    <div class="field enquiry-form-full">
+                        <label class="label" for="buyer-email">Email Address</label>
+                        <div class="control">
+                            <i class="bi bi-envelope"></i>
+                            <input id="buyer-email" class="input" type="email"
+                                   placeholder="e.g. ahmed@example.com"
+                                   @bind="_model.BuyerEmail" disabled="@_submitting" />
+                        </div>
+                        <ValidationMessage For="() => _model.BuyerEmail" />
+                    </div>
+
+                    <div class="field enquiry-form-full">
+                        <label class="label" for="buyer-message">Message</label>
+                        <textarea id="buyer-message" class="input textarea" rows="5"
+                                  placeholder="Write the buyer's questions, preferred viewing time, or offer details..."
+                                  @bind="_model.Message" disabled="@_submitting"></textarea>
+                        <ValidationMessage For="() => _model.Message" />
+                    </div>
+                </div>
+
+                <div class="enquiry-form-actions">
+                    <a class="btn btn-outline" href="enquiries">Cancel</a>
+
+                    <button class="btn btn-primary" type="submit" disabled="@_submitting">
+                        @if (_submitting)
+                        {
+                            <span>Submitting...</span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-send"></i>
+                            <span>Submit Enquiry</span>
+                        }
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </section>
+}
+
+@code {
+    private const string ConnectionError =
+        "The server could not be reached or returned an error. " +
+        "Make sure the API is running and try again.";
+
+    private const string TimeoutError = "The request took too long. Please try again.";
+
+    [SupplyParameterFromQuery(Name = "propertyId")]
+    public int? PropertyId { get; set; }
+
+    private readonly CreateEnquiryModel _model = new();
+    private IReadOnlyList<PropertyDto> _properties = Array.Empty<PropertyDto>();
+
+    private bool _loadingProperties = true;
+    private bool _submitting;
+    private string? _loadError;
+    private string? _submitError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (PropertyId is > 0)
+        {
+            _model.PropertyId = PropertyId.Value;
+        }
+
+        await LoadPropertiesAsync();
+    }
+
+    private async Task LoadPropertiesAsync()
+    {
+        _loadingProperties = true;
+        _loadError = null;
+
+        try
+        {
+            var result = await ListingApi.GetListingsAsync(new ListingFilter { Page = 1, PageSize = 50 });
+            _properties = result.Items;
+        }
+        catch (HttpRequestException)
+        {
+            _loadError = ConnectionError;
+        }
+        catch (TaskCanceledException)
+        {
+            _loadError = TimeoutError;
+        }
+        finally
+        {
+            _loadingProperties = false;
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_submitting)
+        {
+            return;
+        }
+
+        _submitting = true;
+        _submitError = null;
+
+        try
+        {
+            var created = await EnquiryApi.CreateEnquiryAsync(_model);
+            Navigation.NavigateTo($"enquiries/{created.Id}");
+        }
+        catch (InvalidOperationException ex)
+        {
+            _submitError = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _submitError = ConnectionError;
+        }
+        catch (TaskCanceledException)
+        {
+            _submitError = TimeoutError;
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+}
